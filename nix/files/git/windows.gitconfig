@@ -1,0 +1,8 @@
+# Windows overrides. Git reads ~/.config/git/config first, which is the config that
+# Windows and WSL share. Git reads this file after it, so these values win.
+# Add a key here only when its value works on Windows only: a Windows path or a .exe program.
+[core]
+	sshCommand = C:/Windows/System32/OpenSSH/ssh.exe
+	editor = code --wait
+[gpg "ssh"]
+	program = op-ssh-sign.exe

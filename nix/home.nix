@@ -107,7 +107,9 @@ in
     UV_PYTHON_PREFERENCE = "only-managed";
   };
   home.file = {
-    ".gitconfig".source = ./files/gitconfig;
+    # WSL overrides on top of the shared Windows ~/.config/git/config. Home Manager's
+    # programs.git would write ~/.config/git/config, which is inside the Windows directory.
+    ".gitconfig".source = ./files/git/wsl.gitconfig;
     ".ripgreprc".source = ./files/ripgreprc;
     ".tmux.conf".source = ./files/tmux.conf;
     # Nextest reads [profile.*] only from a project's .config/nextest.toml, not from this path.

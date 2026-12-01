@@ -10,10 +10,12 @@ default:
 switch:
     home-manager switch -b pre-hm --impure --flake .
 
-# Move Nixpkgs, Home Manager, and the release pins to their latest versions, then build without activation. A pin changes only when the download matches the GitHub asset digest and has a valid build attestation from its repository (needs `gh auth login`). Use `git restore flake.lock nix` to undo.
+# Move Nixpkgs, Home Manager, and the release pins to their latest versions, then build without activation. A pin changes only when the download matches the GitHub asset digest and cosign verifies a build attestation from a workflow of its repository. Use `git restore flake.lock nix` to undo.
 update:
     #!/usr/bin/env bash
     set -euo pipefail
+    bundle=$(mktemp)
+    trap 'rm -f "$bundle"' EXIT
     nix flake update
     # A failed command inside `for ... in $(...)` does not stop the script, so read the names first.
     names=$(jq -r 'del(."$schema") | keys[]' "{{artifacts}}")
@@ -30,8 +32,27 @@ update:
         echo "$name $tag: the download sha256:$sha256 does not match the GitHub digest $digest." >&2
         exit 1
       fi
-      if ! gh attestation verify "$(jq -r '.storePath' <<<"$prefetch")" --repo "$repository" >/dev/null; then
-        echo "$name $tag: the build attestation check failed. The pin is unchanged." >&2
+      # GitHub serves the Sigstore bundles of a public repository without a login.
+      # Cosign checks a bundle against the public Sigstore trust root, the download digest,
+      # and the signing workflow, which must belong to the same repository.
+      if ! attestations=$(curl -fsSL "https://api.github.com/repos/$repository/attestations/sha256:$sha256"); then
+        echo "$name $tag: GitHub has no build attestation for this download. The pin is unchanged." >&2
+        exit 1
+      fi
+      verified=false
+      count=$(jq '.attestations | length' <<<"$attestations")
+      for ((i = 0; i < count; i++)); do
+        jq --argjson i "$i" '.attestations[$i].bundle' <<<"$attestations" >"$bundle"
+        if nix run --inputs-from . nixpkgs#cosign -- verify-blob-attestation --bundle "$bundle" \
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          --certificate-identity-regexp "^https://github\.com/${repository//./\\.}/\.github/workflows/" \
+          --type slsaprovenance1 "$(jq -r '.storePath' <<<"$prefetch")" >/dev/null 2>&1; then
+          verified=true
+          break
+        fi
+      done
+      if [[ $verified != true ]]; then
+        echo "$name $tag: cosign did not verify any of the $count build attestations. The pin is unchanged." >&2
         exit 1
       fi
       jq --arg n "$name" --arg tag "$tag" --arg url "$url" --arg sha256 "$sha256" \

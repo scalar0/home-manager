@@ -1,0 +1,36 @@
+# Shared Git config for Windows and WSL. WSL reads this file through a link to the
+# Windows ~/.config/git directory. Each system then reads its own ~/.gitconfig, which
+# holds the values that work on that system only.
+[gpg]
+  format = ssh
+[commit]
+  gpgsign = true
+  template = ~/.config/git/.gitcommit
+[core]
+  autocrlf = input
+[grep]
+  lineNumber = true
+  column = true
+  fallbackToNoIndex = true
+[filter "lfs"]
+  clean = git-lfs clean -- %f
+  smudge = git-lfs smudge -- %f
+  process = git-lfs filter-process
+  required = true
+[rerere]
+  enabled = true
+  autoUpdate = true
+[diff]
+  guitool = vscode
+  tool = vscode
+[merge]
+  conflictStyle = diff3
+[push]
+  autoSetupRemote = true
+[init]
+  defaultBranch = master
+[pull]
+  rebase = false
+# The identity rules name private accounts, so they live in a private file.
+[include]
+  path = ~/.config/git/identities.gitconfig

@@ -64,6 +64,23 @@ flowchart LR
 - [Release binaries that Nixpkgs and crates.io do not have ](nix/artifacts.json)
 - [Nixpkgs and Home Manager revisions ](flake.lock)
 - [Shell settings, dotfiles, Windows links, and activation steps ](nix/home.nix) and [files](nix/files)
+- [Git config for Windows and WSL ](nix/files/git)
+
+## Git config
+
+Windows and WSL share one Git config.
+Each system adds its own overrides file, which Git reads last.
+
+| File in [nix/files/git](nix/files/git) | Live file | Installed by this repository |
+| --- | --- | --- |
+| `config` | Windows `~/.config/git/config`, which WSL reads through the directory link | No. Copy changes to Windows yourself. |
+| `.gitcommit` | Windows `~/.config/git/.gitcommit` | No. Copy changes to Windows yourself. |
+| `windows.gitconfig` | Windows `~/.gitconfig` | No. Copy changes to Windows yourself. |
+| `wsl.gitconfig` | WSL `~/.gitconfig` | Yes, Home Manager links it. |
+
+The repository does not store `identities.gitconfig`, `gh.gitconfig`, or `gh.scalar0.gitconfig`.
+They name private accounts and hold the emails and signing keys.
+They stay only in the Windows `~/.config/git` directory.
 - [Field documentation ](schemas)
 
 ## Ownership of tools
@@ -85,12 +102,14 @@ flowchart LR
 | Codex                                              | Native installer once, then its own updates       | Latest                       |
 | Python runtimes                                    | uv during activation                              | Latest stable CPython        |
 | Node                                               | pnpm during activation                            | Latest stable release        |
-| Git identities and commit template                 | Windows `~/.config/git`, through a directory link | Not applicable               |
+| Shared Git config, identities, and commit template | Windows `~/.config/git`, through a directory link | Not applicable               |
+| WSL-only Git overrides                             | [WSL gitconfig](nix/files/git/wsl.gitconfig) as `~/.gitconfig` | Not applicable  |
 | AWS and Azure                                      | Windows `~/.aws` and `~/.azure`, through links    | Not applicable               |
 | Docker                                             | Windows Docker Desktop integration                | Not applicable               |
 
 `just update` moves the lock file and the artifact pins to the latest versions.
 An artifact pin changes only when the download matches the GitHub asset digest and has a valid build attestation.
+Cosign checks the attestation against the public Sigstore trust root, so `just update` needs no GitHub login.
 The minimum release age is `minimumReleaseAgeDays` in [the profile](nix/profile.json).
 It keeps new releases of uv tools and pnpm global packages out for that time, because the community finds most malicious releases within days.
 The delay covers only the Python and Node ecosystems, because they have the highest risk of malicious releases.
