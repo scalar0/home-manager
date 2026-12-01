@@ -34,7 +34,7 @@
       };
     in {
       homeConfigurations.${account.username} = home;
-      # The locked Home Manager CLI for the first switch: nix run .#home-manager -- switch --impure --flake .
+      # The locked Home Manager CLI for the first switch. See README.md, step 6.
       packages.${system}.home-manager = home-manager.packages.${system}.default;
       checks.${system}.home = home.activationPackage;
     };

@@ -20,7 +20,9 @@ Run `just --list` for the recipes after the first switch.
 5. Clone this repository with HTTPS into `~/.config/home-manager`, and go into it.
    This path must match `repositoryPath` in [the profile](nix/profile.json).
 6. Apply the configuration with the locked Home Manager:
-   `nix --extra-experimental-features 'nix-command flakes' run .#home-manager -- switch -b pre-hm --impure --flake .`
+   `NIX_CONFIG='experimental-features = nix-command flakes' nix run .#home-manager -- switch -b pre-hm --impure --flake .`
+   The `home-manager` command starts more `nix` commands, and these get the flake features only from `NIX_CONFIG`.
+   After this switch, Home Manager turns on the features in `~/.config/nix/nix.conf`.
 7. Open a new shell.
 8. Run `gh auth login`.
 9. Run `claude` and log in.
