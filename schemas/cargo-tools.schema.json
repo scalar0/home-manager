@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cargo-installed tools",
+  "description": "Home Manager activation installs or upgrades each tool to its latest version with `cargo install --locked`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["crates"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The schema for this file."
+    },
+    "crates": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]*$"
+      },
+      "description": "The crates.io crate names. Cargo installs the latest version of each crate."
+    }
+  }
+}

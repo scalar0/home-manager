@@ -1,199 +1,121 @@
-# WSL development setup
+---
+title: WSL development environment
+platform: Ubuntu 26.04 on WSL2, x86_64
+---
 
-This repository restores development tools and reviewed settings on Ubuntu 26.04 WSL2.
-Create the WSL instance manually.
-Use the Linux account and home directory from [the profile](nix/profile.json).
-Keep Windows WSL settings unchanged.
+# WSL development environment
 
-Run `just --list` for the command interface and its documentation.
-On a fresh instance, `./bootstrap.sh` installs the tools that provide that interface.
-Use `./bootstrap.sh --help` for bootstrap options.
+This Nix flake installs my development environment on a new Ubuntu WSL2 instance.
+Home Manager applies the full environment.
+Run `just --list` for the recipes after the first switch.
 
-## Ownership
+## Install
 
-| Data | Source |
-| --- | --- |
-| Nix package selection | [Package catalog](nix/packages.nix) |
-| Package revisions | [Nix lock file](nix/flake.lock) |
-| Pinned upstream binaries | [Artifact pins](nix/artifacts.json) |
-| Account, Python version, and optional tools | [Profile](nix/profile.json) |
-| Shell and public settings | [Home Manager module](nix/home.nix) |
-| Original shell files | [October 27, 2026 snapshot](backups/original-shell/2026-10-27/README.md) |
-| Backup and report contracts | [JSON schemas](schemas) |
-| Python dependencies | [uv project](pyproject.toml) and [lock file](uv.lock) |
+1. Create the WSL instance with any Linux account.
+   The flake reads the account from `$USER` and `$HOME`.
+2. Enable systemd in `/etc/wsl.conf`, then restart the instance.
+3. Install Nix with the official installer:
+   `curl --proto '=https' --tlsv1.2 -sSfL https://nixos.org/nix/install | sh -s -- --daemon --yes`
+4. Open a new shell.
+5. Clone this repository with HTTPS into `~/.config/home-manager`, and go into it.
+   This path must match `repositoryPath` in [the profile](nix/profile.json).
+6. Apply the configuration with the locked Home Manager:
+   `nix --extra-experimental-features 'nix-command flakes' run .#home-manager -- switch -b pre-hm --impure --flake .`
+7. Open a new shell.
+8. Run `gh auth login`.
+9. Run `claude` and log in.
+10. Run `codex` and log in.
 
-Nix provides Node and the selected development CLIs.
-Node uses the verified upstream binary for the installed version.
-Ubuntu provides its ELF loader and runtime libraries.
-This avoids the crash from ELF rewriting in the tested package set.
+If the switch stops, fix the reported problem and run it again.
+After the first switch, `home-manager switch -b pre-hm --impure` works from any directory, because `~/.config/home-manager` is the Home Manager default.
+Keep the clone after the installation.
+The agent instruction links point into it, and `just` maintenance recipes run from it.
+The first switch compiles all cargo tools, so it takes a long time.
+Nix reads only files that Git tracks, so run `git add` on new files before a switch.
 
-The coverage tool uses the verified upstream release already installed in the old VM.
-The pinned Nixpkgs source package failed its instrumentation tests.
-Uv uses the installed upstream version because the Nixpkgs version lacks the selected Python download.
+## How the parts fit
 
-Rustup owns Rust toolchains and components.
-Uv owns Python runtimes and environments.
-Ubuntu owns base system packages and optional lighttpd.
-Nix provides LLVM 23.
-Windows Docker Desktop integration provides Docker.
-No command upgrades the full Ubuntu system or deletes a WSL instance.
+```mermaid
+flowchart LR
+  installer[Official Nix installer] --> hm[home-manager switch]
+  hm --> pkgs[Nixpkgs packages]
+  hm --> rustup[rustup installs the default Rust toolchain]
+  hm --> cargo[cargo install: latest crates]
+  hm --> claude[Claude Code native installer and settings]
+  hm --> codex[Codex native installer and config]
+  hm --> rtk[Official rtk installer]
+  hm --> uv[Official uv installer]
+  uv --> python[uv installs the latest CPython]
+  hm --> pnpm[pnpm installs the latest Node]
+  hm --> links[Links to Windows settings]
+  hm --> rules[Clone of the Codex rules]
+```
 
-The Justfile centralizes the command interface.
-Its recipes call the same scripts as bootstrap.
-This prevents separate command implementations.
+## Sources of data
 
-## Host and project tools
+- [Clone location and rules repository ](nix/profile.json)
+- [Agent instructions for Claude Code and Codex ](nix/files/agents/AGENTS.md)
+- [Claude Code managed settings ](nix/files/claude/settings.json) and [Codex managed config ](nix/files/codex/config.toml)
+- [Nix packages ](nix/packages.nix)
+- [Default Rust toolchain and components ](nix/rust-toolchain.toml)
+- [Cargo tools ](nix/cargo-tools.json)
+- [Release binaries that Nixpkgs and crates.io do not have ](nix/artifacts.json)
+- [Nixpkgs and Home Manager revisions ](flake.lock)
+- [Shell settings, dotfiles, Windows links, and activation steps ](nix/home.nix) and [files](nix/files)
+- [Field documentation ](schemas)
 
-The host catalog follows direct host calls and native build configuration.
-Bazel provides project tools through each repository's pinned modules.
-Installed command paths supply inventory evidence.
-Recipe requirements determine host installation.
+## Ownership of tools
 
-| Scope | Tools or requirements | Evidence |
-| --- | --- | --- |
-| Project format and lint | ShellCheck, shfmt, Prettier, Buildifier, Ruff, and project ast-grep | [Format targets](../kernel-toolchain/tools/format/BUILD.bazel) and [lint definitions](../kernel-toolchain/tools/lint/linters.bzl) |
-| Project runtimes and test peers | Bazel Rust, Python, Node, pnpm, LLVM, and clangd | [Module declarations](../kernel-toolchain/MODULE.bazel) |
-| Native Rust development | Rustup, Nextest, mutation tests, and LLVM 23 with LLD | [Host workflows](../kernel-toolchain/Justfile), [linker configuration](../kernel-toolchain/.cargo/config.toml), and [mutation configuration](../kernel-toolchain/.cargo/mutants.toml) |
-| Host source checks | Taplo and xan | [Host workflows](../kernel-toolchain/Justfile) and [specification data tools](../kernel-toolchain/specs/data/Justfile) |
-| Other native workspaces | Sccache, Clang, LLD, and Typst | [Wanguard configuration](../wanguard/.cargo/config.toml) and [CV build requirements](../cv-swe/Justfile) |
+| Tool area                                          | Owner                                             | Version policy               |
+| -------------------------------------------------- | ------------------------------------------------- | ---------------------------- |
+| Default Rust toolchain                             | rustup from Nixpkgs, during activation            | Latest stable on each switch |
+| Other installed Rust toolchains                    | `rustup update` during activation                 | Latest on each switch        |
+| Project Rust toolchains                            | rustup, from each project's `rust-toolchain.toml` | Project choice               |
+| pnpm, LLVM, and other CLIs                         | Nixpkgs unstable                                  | Latest at the lock time      |
+| Compiler, pkg-config, and OpenSSL for crate builds | Nixpkgs unstable                                  | Latest at the lock time      |
+| Rust CLI tools where Nixpkgs has the latest crate  | Nixpkgs unstable                                  | Latest at the lock time      |
+| Other Rust CLI tools                               | `cargo install` during activation                 | Latest on each switch        |
+| uv                                                 | Official installer, then `uv self update`         | Latest on each switch        |
+| uv tools                                           | `uv tool upgrade --all` during activation         | Latest release older than the minimum age |
+| pnpm global packages                               | `pnpm update --global --latest` during activation | Latest release older than the minimum age |
+| rtk                                                | Official installer from the release tag, when a newer release exists | Latest on each switch |
+| Claude Code                                        | Native installer once, then its own updates       | Latest                       |
+| Codex                                              | Native installer once, then its own updates       | Latest                       |
+| Python runtimes                                    | uv during activation                              | Latest stable CPython        |
+| Node                                               | pnpm during activation                            | Latest stable release        |
+| Git identities and commit template                 | Windows `~/.config/git`, through a directory link | Not applicable               |
+| AWS and Azure                                      | Windows `~/.aws` and `~/.azure`, through links    | Not applicable               |
+| Docker                                             | Windows Docker Desktop integration                | Not applicable               |
 
-Native Cargo retains its own compiler, test runner, and coverage tool.
-The host LLVM version remains 23.
-The host Node runtime remains the earlier explicit selection.
-Bazel retains control of the project's separate Node version.
+`just update` moves the lock file and the artifact pins to the latest versions.
+An artifact pin changes only when the download matches the GitHub asset digest and has a valid build attestation.
+The minimum release age is `minimumReleaseAgeDays` in [the profile](nix/profile.json).
+It keeps new releases of uv tools and pnpm global packages out for that time, because the community finds most malicious releases within days.
+The delay covers only the Python and Node ecosystems, because they have the highest risk of malicious releases.
+Each switch upgrades the cargo tools, Python, and Node without a lock.
+Thus two switches at different times can install different versions.
+A change to the crate build tools from Nix makes the next switch rebuild all cargo tools.
 
-Ast-grep remains available for the requested host code searches.
-Graphviz remains available for standalone graphs.
-Git tools, shell utilities, and data tools retain their host roles.
+## Agent settings
 
-The default host profile omits CMake, Ninja, Doxygen, Wild, and Starpls.
-The checked workspaces supply no active host requirement for these commands.
-Starship is removed from the package catalog and shell configuration.
+Claude Code and Codex share one [instruction file](nix/files/agents/AGENTS.md).
+Home Manager links `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` to that file in the clone.
+Thus edits from either agent land in Git.
 
-The restore repository has its own scoped maintenance dependencies.
-Its checks obtain ShellCheck and shfmt through the maintenance shell.
-Normal bootstrap builds the host profile.
+Both agents write their own settings files, so these files stay real files and not links.
+Each switch merges a managed file into the agent file.
+The managed keys win.
+The agent keeps the keys that the managed file does not set.
 
-## Settings and credentials
+| Agent file                | Managed file                                           | Keys that the agent owns                                      |
+| ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------- |
+| `~/.claude/settings.json` | [Claude Code settings](nix/files/claude/settings.json) | `model`                                                       |
+| `~/.codex/config.toml`    | [Codex config](nix/files/codex/config.toml)            | `[hooks.state]`, `[tui.model_availability_nux]`, `[projects]` |
 
-The Nix source directory contains public settings only.
-Backups and private runtime settings remain outside that directory.
-The Nix store permits reads by local users.
-Do not add credentials or private settings to Nix inputs.
+The first switch copies the Codex config with its comments.
+A later switch rewrites the Codex config only when the merge changes a value.
+That rewrite drops the comments, but the managed file keeps them.
+Login credentials stay in `~/.claude` and `~/.codex` and never enter the repository.
 
-Capture uses an explicit file list.
-It excludes credential files, repositories, agent sessions, system skills, caches, and toolchains.
-It rejects links, invalid settings, known credential formats, and literal credential fields.
-
-A secret check cannot recognize every possible secret.
-Review private settings before capture.
-Use credential environment references where the application supports them.
-Capture accepts UTF-8 settings and user skill files.
-
-The restore checks archive members and checksums before writes.
-It refuses conflicting private settings.
-Repeated restores accept identical files.
-Home Manager conflicts require explicit replacement.
-The bootstrap preserves matching Ubuntu skeleton files automatically.
-Explicit replacement keeps timestamped copies of existing public settings.
-
-The restore reconnects Windows Git, AWS, and Azure paths.
-Windows remains the source for Git identities and the commit template.
-It uses the correct GitLab configuration file.
-
-Unlock 1Password on Windows when signing needs access.
-Complete GitHub or application login when verification reports missing access.
-
-Plugin selections remain in Codex settings.
-The restore refreshes configured marketplaces and reinstalls enabled plugins.
-Local marketplace repositories need your manual clone first.
-Remote plugin services can require a new login.
-The restore does not copy plugin caches or OAuth state.
-
-## Storage and recovery
-
-The default installation budget is 20 GiB.
-The default free-space reserve is another 20 GiB.
-Bootstrap checks both the Windows backing volume and the Linux file system.
-It monitors free space during the Nix build.
-It stops the client build when free space crosses the reserve.
-An in-flight daemon download can continue briefly after cancellation.
-
-Build temporary directories use disk storage.
-Nix builds use one job and two cores.
-Programs that ignore TMPDIR can still use /tmp.
-
-A failed bootstrap can run again after the reported problem is fixed.
-Home Manager keeps configuration generations.
-Generation rollback does not revert Ubuntu packages, Rust toolchains, Python runtimes, or private settings.
-Keep the old VM until application and project checks pass.
-
-## Repository deletion checks
-
-Source repositories remain your responsibility.
-Clone them manually on the new VM.
-The audit never pushes, resets, or changes source repository refs.
-Remote checks use temporary Git storage.
-
-A successful repository audit does not approve VM deletion.
-The audit also reports unmanaged files under its scan roots.
-It blocks on local changes, ignored files, stashes, local metadata, and unverified objects.
-It checks current remote history instead of cached tracking refs.
-Offline checks and remote failures cannot produce a successful result.
-
-LFS payload verification requires a separate check.
-The audit reports LFS state as a blocker.
-It does not claim that a Git commit proves remote LFS payload availability.
-Agent sessions remain in the old VM.
-Their removal needs an explicit decision before future VM deletion.
-
-## Imported settings
-
-The [original shell snapshot](backups/original-shell/2026-10-27/README.md) preserves the current Bash files and the Zsh startup file.
-It includes the original prompt, aliases, completion settings, and environment paths.
-Checksums protect the original file contents.
-Bootstrap does not install or source the snapshot.
-Home Manager defines the installed Bash settings.
-
-Git hooks came from the current files under ~/.config/git/hooks.
-The import preserves local Git hook changes.
-This repository owns the Git hook copies.
-The imported commit policy keeps its existing behavior.
-
-The personal rules repository owns Codex rules.
-The profile selects its GitHub URL.
-Bootstrap clones it into ~/.codex/rules after Windows Git access is configured.
-A matching checkout supplies its current files.
-Update that checkout through Git or gh.
-A conflicting destination stops installation.
-The repository deletion audit includes this checkout.
-
-Optional helper support currently provides RTK.
-Headroom and Tokensave remain excluded.
-Capture omits hooks for disabled helpers and reports each omission.
-The setup does not restore editor extensions or install Docker Desktop.
-
-## Validation limits
-
-Fixture tests cover backup corruption, unsafe paths, conflicting settings, Windows links, and local Git loss risks.
-Nix checks evaluate and build the locked Home Manager configuration.
-A fresh WSL instance must still pass bootstrap, signing, login, and representative project builds before migration.
-
-The current VM has blocked WSL network threads.
-Isolated test processes denied netlink sockets.
-The Bazel smoke test disabled network metrics to avoid the kernel stall.
-These test workarounds do not change the restored configuration.
-
-Python checks file paths and controls Git processes.
-Jq handles JSON extraction in shell scripts.
-This division keeps archive checks and Git checks testable without shell parsing.
-
-## Sources
-
-| Behavior | Reference |
-| --- | --- |
-| Nix installation | [Nix installation guide](https://nix.dev/manual/nix/2.34/installation/installing-binary.html) |
-| Home Manager flakes | [Standalone setup](https://nix-community.github.io/home-manager/nix-flakes/standalone.html) |
-| Nix store privacy | [Nix secrets guidance](https://nix.dev/manual/nix/2.34/store/secrets) |
-| Codex login | [OpenAI authentication guide](https://developers.openai.com/codex/auth) |
-| Plugin settings and marketplaces | [OpenAI plugin guide](https://developers.openai.com/plugins/build/plugins) |
+Do not put credentials in the Nix files.
+The Nix store gives read access to all local users.

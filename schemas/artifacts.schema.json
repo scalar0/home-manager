@@ -1,129 +1,42 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Pinned upstream artifacts",
+  "title": "Pinned GitHub release binaries",
+  "description": "Each key is the installed command name. `just update` sets tag, url, and sha256 from the latest release.",
   "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "$schema",
-    "aspect",
-    "depot",
-    "node",
-    "coverage",
-    "uv"
-  ],
   "properties": {
     "$schema": {
-      "type": "string"
-    },
-    "aspect": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string",
-          "pattern": "^https://github\\.com/aspect-build/aspect-cli/releases/download/"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
+      "type": "string",
+      "description": "The schema for this file."
+    }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["repository", "asset", "tag", "url", "sha256"],
+    "properties": {
+      "repository": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+        "description": "The GitHub repository as OWNER/NAME."
       },
-      "required": [
-        "version",
-        "url",
-        "sha256"
-      ]
-    },
-    "depot": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string",
-          "pattern": "^https://github\\.com/depot/cli/releases/download/"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
+      "asset": {
+        "type": "string",
+        "description": "The release asset name. The asset is a single executable."
       },
-      "required": [
-        "version",
-        "url",
-        "sha256"
-      ]
-    },
-    "node": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string",
-          "pattern": "^https://nodejs\\.org/dist/"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
+      "tag": {
+        "type": "string",
+        "description": "The release tag. `just update` writes it."
       },
-      "required": [
-        "version",
-        "url",
-        "sha256"
-      ]
-    },
-    "coverage": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string",
-          "pattern": "^https://github\\.com/taiki-e/cargo-llvm-cov/releases/download/"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
+      "url": {
+        "type": "string",
+        "pattern": "^https://github\\.com/",
+        "description": "The download URL for the tag and asset. `just update` writes it."
       },
-      "required": [
-        "version",
-        "url",
-        "sha256"
-      ]
-    },
-    "uv": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string",
-          "pattern": "^https://github\\.com/astral-sh/uv/releases/download/"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
-      },
-      "required": [
-        "version",
-        "url",
-        "sha256"
-      ]
+      "sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$",
+        "description": "The SHA-256 checksum of the asset. `just update` writes it."
+      }
     }
   }
 }

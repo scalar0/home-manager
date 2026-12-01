@@ -1,8 +1,11 @@
-.venv/
-__pycache__/
-.pytest_cache/
-.ruff_cache/
-.state/
+# Ignore build outputs from performing a nix-build or `nix build` command
 result
 result-*
-*.pyc
+
+# Ignore automatically generated direnv output
+.direnv
+
+# Ignore NixOS interactive test driver history
+**/.nixos-test-history
+
+.gitcommit
