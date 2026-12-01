@@ -54,7 +54,9 @@
       formatter.${system} = pkgs.nixfmt-tree;
       checks.${system} = {
         home = home.activationPackage;
-        # Format, lint, and dead-code checks for the Nix files, and lint and format checks for the shell scripts.
+        # Format, lint, and dead-code checks for the Nix files. Lint and format checks for the shell scripts
+        # and the Justfiles. ShellCheck reads the generated activation script at the error level only,
+        # because Home Manager's own part of that script has warnings.
         lint =
           pkgs.runCommand "lint"
             {
@@ -65,15 +67,21 @@
                 deadnix
                 shellcheck
                 shfmt
+                just
               ];
             }
             ''
               cd ${self}
+              scripts=(nix/files/git-hooks/bin/{commit-msg,pre-commit,pre-push})
               find . -name "*.nix" -exec nixfmt --check {} +
               statix check .
               deadnix --fail .
-              shellcheck nix/files/git-hooks/bin/commit-msg nix/files/git-hooks/bin/pre-commit nix/files/git-hooks/bin/pre-push
-              shfmt --diff --indent 2 nix/files/git-hooks/bin/commit-msg nix/files/git-hooks/bin/pre-commit nix/files/git-hooks/bin/pre-push
+              shellcheck "''${scripts[@]}"
+              shfmt --diff --indent 2 "''${scripts[@]}"
+              shellcheck --shell bash --severity error ${home.activationPackage}/activate
+              for justfile in Justfile nix/files/git-hooks/Justfile nix/files/git-hooks/dispatcher/Justfile; do
+                just --fmt --check --justfile "$justfile"
+              done
               touch "$out"
             '';
       };

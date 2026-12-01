@@ -31,14 +31,24 @@
       sg = "ast-grep";
     };
     # Home Manager adds home.sessionPath after the inherited PATH, and only in login shells.
-    # The first line puts the same list first in each interactive shell.
+    # The loop moves each entry of the same list to the front of PATH, in search order.
+    # It first removes each copy, so nested shells do not make PATH longer.
     # HISTTIMEFORMAT records the time of each command and shows it in `history`.
     # The prompt shows the user, host, time, directory, and Git state, then takes input on a new line.
     # Colors: gray user, host, and time, bold bright white directory, cyan Git state.
     # The $ is red when the last command failed. __git_ps1 keeps the exit status for this test.
     # Git marks: * unstaged, + staged, % untracked. The terminal title comes from the original Ubuntu shell files.
     initExtra = ''
-      export PATH="${lib.concatStringsSep ":" config.home.sessionPath}:$PATH"
+      for entry in ${lib.escapeShellArgs (lib.reverseList config.home.sessionPath)}; do
+        PATH=":$PATH:"
+        while [[ $PATH == *:"$entry":* ]]; do
+          PATH=''${PATH//:"$entry":/:}
+        done
+        PATH=''${PATH#:}
+        PATH=$entry''${PATH:+:''${PATH%:}}
+      done
+      unset entry
+      export PATH
       HISTTIMEFORMAT='%F %T '
       source ${pkgs.git}/share/bash-completion/completions/git-prompt.sh
       GIT_PS1_SHOWDIRTYSTATE=1
@@ -64,7 +74,23 @@
   programs.dircolors.enable = true;
   programs.lesspipe.enable = true;
   # Ctrl+R searches the history, Ctrl+T inserts a file path, and Alt+C changes the directory.
-  programs.fzf.enable = true;
+  # The file and directory lists come from ripgrep. Thus they follow ~/.ripgreprc and .gitignore,
+  # and skip build directories such as target/ and node_modules/.
+  programs.fzf = {
+    enable = true;
+    defaultCommand = "rg --files";
+    fileWidget.command = "rg --files";
+    # Ripgrep lists only files, so this script prints each parent directory of each file once.
+    changeDirWidget.command = "${pkgs.writeShellScript "fzf-directories" ''
+      ${pkgs.ripgrep}/bin/rg --files | ${pkgs.gawk}/bin/awk -F/ '{
+        path = $1
+        for (i = 2; i <= NF; i++) {
+          if (!(path in seen)) { seen[path]; print path }
+          path = path "/" $i
+        }
+      }'
+    ''}";
+  };
   # Direnv loads the devShell of a project flake from its .envrc (`use flake`).
   # Nix-direnv caches the shell and keeps it safe from garbage collection.
   programs.direnv = {

@@ -14,8 +14,8 @@ dispatcher_justfile := hooks_root / "dispatcher/Justfile"
 commit-msg file:
     #!/bin/sh
     set -eu
-    perl "{{hooks_root}}/commit-msg/main.pl" "$1"
-    exec just --working-directory "$PWD" --justfile "{{dispatcher_justfile}}" project commit-msg "$1"
+    perl "{{ hooks_root }}/commit-msg/main.pl" "$1"
+    exec just --working-directory "$PWD" --justfile "{{ dispatcher_justfile }}" project commit-msg "$1"
 
 # Dispatch the pre-commit event to an opted-in project.
 [group('hooks')]
@@ -23,7 +23,7 @@ commit-msg file:
 pre-commit *git_args:
     #!/bin/sh
     set -eu
-    exec just --working-directory "$PWD" --justfile "{{dispatcher_justfile}}" project pre-commit "$@"
+    exec just --working-directory "$PWD" --justfile "{{ dispatcher_justfile }}" project pre-commit "$@"
 
 # Dispatch the pre-push event to an opted-in project.
 [group('hooks')]
@@ -31,5 +31,4 @@ pre-commit *git_args:
 pre-push remote location:
     #!/bin/sh
     set -eu
-    exec just --working-directory "$PWD" --justfile "{{dispatcher_justfile}}" project pre-push "$1" "$2"
-
+    exec just --working-directory "$PWD" --justfile "{{ dispatcher_justfile }}" project pre-push "$1" "$2"

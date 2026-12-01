@@ -8,7 +8,7 @@ default:
 
 # Apply the configuration for the current $USER and $HOME. Home Manager adds the .pre-hm suffix to files that it replaces. Activation installs only the missing tools. With upgrade=1, activation also upgrades Rust toolchains, cargo tools, uv and its tools, Python, pnpm global packages, Node, and rtk.
 switch upgrade="0":
-    HM_UPGRADE={{upgrade}} home-manager switch -b pre-hm --impure --flake .
+    HM_UPGRADE={{ upgrade }} home-manager switch -b pre-hm --impure --flake .
 
 # Check the Home Manager build, the Nix format, the Nix lint and dead-code rules, and the shell scripts. Run `nix fmt` to fix the Nix format.
 check:
@@ -22,10 +22,10 @@ update:
     trap 'rm -f "$bundle"' EXIT
     nix flake update
     # A failed command inside `for ... in $(...)` does not stop the script, so read the names first.
-    names=$(jq -r 'del(."$schema") | keys[]' "{{artifacts}}")
+    names=$(jq -r 'del(."$schema") | keys[]' "{{ artifacts }}")
     for name in $names; do
-      repository=$(jq -r --arg n "$name" '.[$n].repository' "{{artifacts}}")
-      asset=$(jq -r --arg n "$name" '.[$n].asset' "{{artifacts}}")
+      repository=$(jq -r --arg n "$name" '.[$n].repository' "{{ artifacts }}")
+      asset=$(jq -r --arg n "$name" '.[$n].asset' "{{ artifacts }}")
       release=$(curl -fsSL "https://api.github.com/repos/$repository/releases/latest")
       tag=$(jq -r '.tag_name' <<<"$release")
       digest=$(jq -r --arg a "$asset" '.assets[] | select(.name == $a) | .digest' <<<"$release")
@@ -60,8 +60,8 @@ update:
         exit 1
       fi
       jq --arg n "$name" --arg tag "$tag" --arg url "$url" --arg sha256 "$sha256" \
-        '.[$n] += {tag: $tag, url: $url, sha256: $sha256}' "{{artifacts}}" >"{{artifacts}}.tmp"
-      mv "{{artifacts}}.tmp" "{{artifacts}}"
+        '.[$n] += {tag: $tag, url: $url, sha256: $sha256}' "{{ artifacts }}" >"{{ artifacts }}.tmp"
+      mv "{{ artifacts }}.tmp" "{{ artifacts }}"
     done
     nix flake check
 
