@@ -4,6 +4,8 @@
 with pkgs; [
   # Rustup proxies (cargo, rustc, rust-analyzer) read each project's rust-toolchain.toml.
   rustup
+  # GOTOOLCHAIN=auto: go downloads the toolchain that each project's go.mod sets.
+  go
   ast-grep
   cargo-llvm-cov
   cargo-mutants

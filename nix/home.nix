@@ -4,6 +4,7 @@ let
   state = "${home}/.local/state/wsl-rootfs";
   tmp = "${state}/tmp";
   cargoBin = "${home}/.cargo/bin";
+  goBin = "${home}/go/bin";
   pnpmHome = "${home}/.local/share/pnpm";
   cargoTools = lib.importJSON ./cargo-tools.json;
   uv = "${home}/.local/bin/uv";
@@ -84,7 +85,7 @@ in
     };
     # The prompt and the terminal title come from the original Ubuntu shell files.
     initExtra = ''
-      export PATH="$HOME/.nix-profile/bin:${cargoBin}:$HOME/.local/bin:${pnpmHome}/bin:$PATH"
+      export PATH="$HOME/.nix-profile/bin:${cargoBin}:${goBin}:$HOME/.local/bin:${pnpmHome}/bin:$PATH"
       PS1='\[\033[48;5;255m\]\u@\h:\T:\w\[\033[00m\]\$ '
       case "$TERM" in
         xterm* | rxvt*) PS1="\[\e]0;\u@\h: \w\a\]$PS1" ;;
@@ -94,9 +95,16 @@ in
   # Colors for ls and less input filters, as in the original Ubuntu shell files.
   programs.dircolors.enable = true;
   programs.lesspipe.enable = true;
+  # Direnv loads the devShell of a project flake from its .envrc (`use flake`).
+  # Nix-direnv caches the shell and keeps it safe from garbage collection.
+  programs.direnv = {
+    enable = true;
+    nix-direnv.enable = true;
+  };
   home.sessionPath = [
     "${home}/.nix-profile/bin"
     cargoBin
+    goBin
     "${home}/.local/bin"
     "${pnpmHome}/bin"
   ];
