@@ -4,8 +4,9 @@
 let
   artifacts = removeAttrs (pkgs.lib.importJSON ./artifacts.json) [ "$schema" ];
 in
-pkgs.lib.mapAttrs
-  (name: artifact: pkgs.stdenvNoCC.mkDerivation {
+pkgs.lib.mapAttrs (
+  name: artifact:
+  pkgs.stdenvNoCC.mkDerivation {
     pname = name;
     version = pkgs.lib.removePrefix "v" artifact.tag;
     src = pkgs.fetchurl { inherit (artifact) url sha256; };
@@ -14,5 +15,5 @@ pkgs.lib.mapAttrs
     installPhase = ''
       install -Dm755 "$src" "$out/bin/${name}"
     '';
-  })
-  artifacts
+  }
+) artifacts

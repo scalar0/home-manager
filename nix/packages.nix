@@ -1,7 +1,8 @@
-# Nix packages. Home Manager activation installs the cargo tools, Python, and Node. See home.nix.
+# Nix packages. Home Manager activation installs the cargo tools, Python, and Node. See modules/rust.nix, modules/python.nix, and modules/node.nix.
 # A Rust CLI tool moves here from cargo-tools.json only when Nixpkgs has its latest crates.io version.
 { pkgs, vendor }:
-with pkgs; [
+with pkgs;
+[
   # Rustup proxies (cargo, rustc, rust-analyzer) read each project's rust-toolchain.toml.
   rustup
   # GOTOOLCHAIN=auto: go downloads the toolchain that each project's go.mod sets.
@@ -24,6 +25,8 @@ with pkgs; [
   _1password-cli
   nix
   jq
+  shellcheck
+  shfmt
   # Bazelisk docs: put the binary on PATH as `bazel`.
   (runCommand "bazel" { } ''
     mkdir -p "$out/bin"

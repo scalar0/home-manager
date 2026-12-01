@@ -63,7 +63,8 @@ flowchart LR
 - [Cargo tools ](nix/cargo-tools.json)
 - [Release binaries that Nixpkgs and crates.io do not have ](nix/artifacts.json)
 - [Nixpkgs and Home Manager revisions ](flake.lock)
-- [Shell settings, dotfiles, Windows links, and activation steps ](nix/home.nix) and [files](nix/files)
+- [Base settings and dotfiles ](nix/home.nix), [one module for each area ](nix/modules), [shared values ](nix/env.nix), and [files](nix/files)
+- [Nix lint rules ](statix.toml)
 - [Git config for Windows and WSL ](nix/files/git)
 
 ## Git config
@@ -87,17 +88,17 @@ They stay only in the Windows `~/.config/git` directory.
 
 | Tool area                                          | Owner                                             | Version policy               |
 | -------------------------------------------------- | ------------------------------------------------- | ---------------------------- |
-| Default Rust toolchain                             | rustup from Nixpkgs, during activation            | Latest stable on each switch |
-| Other installed Rust toolchains                    | `rustup update` during activation                 | Latest on each switch        |
+| Default Rust toolchain                             | rustup from Nixpkgs, during activation            | Latest stable on each upgrade |
+| Other installed Rust toolchains                    | `rustup update` during activation                 | Latest on each upgrade       |
 | Project Rust toolchains                            | rustup, from each project's `rust-toolchain.toml` | Project choice               |
 | pnpm, LLVM, and other CLIs                         | Nixpkgs unstable                                  | Latest at the lock time      |
 | Compiler, pkg-config, and OpenSSL for crate builds | Nixpkgs unstable                                  | Latest at the lock time      |
 | Rust CLI tools where Nixpkgs has the latest crate  | Nixpkgs unstable                                  | Latest at the lock time      |
-| Other Rust CLI tools                               | `cargo install` during activation                 | Latest on each switch        |
-| uv                                                 | Official installer, then `uv self update`         | Latest on each switch        |
+| Other Rust CLI tools                               | `cargo install` during activation                 | Latest on each upgrade       |
+| uv                                                 | Official installer, then `uv self update`         | Latest on each upgrade       |
 | uv tools                                           | `uv tool upgrade --all` during activation         | Latest release older than the minimum age |
 | pnpm global packages                               | `pnpm update --global --latest` during activation | Latest release older than the minimum age |
-| rtk                                                | Official installer from the release tag, when a newer release exists | Latest on each switch |
+| rtk                                                | Official installer from the release tag, when a newer release exists | Latest on each upgrade |
 | Claude Code                                        | Native installer once, then its own updates       | Latest                       |
 | Codex                                              | Native installer once, then its own updates       | Latest                       |
 | Python runtimes                                    | uv during activation                              | Latest stable CPython        |
@@ -113,8 +114,9 @@ Cosign checks the attestation against the public Sigstore trust root, so `just u
 The minimum release age is `minimumReleaseAgeDays` in [the profile](nix/profile.json).
 It keeps new releases of uv tools and pnpm global packages out for that time, because the community finds most malicious releases within days.
 The delay covers only the Python and Node ecosystems, because they have the highest risk of malicious releases.
-Each switch upgrades the cargo tools, Python, and Node without a lock.
-Thus two switches at different times can install different versions.
+A switch installs only the missing tools, so it needs no network for the installed ones.
+An upgrade (`HM_UPGRADE=1` during activation) also moves the cargo tools, rustup toolchains, uv, Python, Node, and rtk to their latest versions without a lock.
+Thus two upgrades at different times can install different versions.
 A change to the crate build tools from Nix makes the next switch rebuild all cargo tools.
 
 ## Agent settings

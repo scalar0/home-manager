@@ -1,5 +1,5 @@
 #:schema https://json.schemastore.org/rust-toolchain.json
-# Rustup installs this toolchain as the default during Home Manager activation, and updates it on each switch.
+# Rustup installs this toolchain as the default during Home Manager activation. An upgrade updates it.
 # A project overrides it with its own rust-toolchain.toml.
 [toolchain]
 channel = "stable"
