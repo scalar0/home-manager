@@ -28,6 +28,7 @@ with pkgs;
   shellcheck
   shfmt
   buildifier
+  starpls
   # Bazelisk docs: put the binary on PATH as `bazel`.
   (runCommand "bazel" { } ''
     mkdir -p "$out/bin"
