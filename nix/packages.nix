@@ -27,6 +27,7 @@ with pkgs;
   jq
   shellcheck
   shfmt
+  buildifier
   # Bazelisk docs: put the binary on PATH as `bazel`.
   (runCommand "bazel" { } ''
     mkdir -p "$out/bin"
