@@ -1,0 +1,139 @@
+name: Supply chain
+
+on:
+    pull_request:
+
+concurrency:
+    group: supply-chain-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    supply-chain:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 45
+        outputs:
+            pins-changed: ${{ steps.pins.outputs.changed }}
+            decision: ${{ steps.scan.outputs.decision }}
+            report: ${{ steps.scan.outputs.report }}
+        steps:
+            - name: Check out the proposed merge
+              uses: actions/checkout@v7
+              with:
+                  path: candidate
+                  persist-credentials: false
+
+            - name: Check out the base commit
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.event.pull_request.base.sha }}
+                  path: base
+                  persist-credentials: false
+
+            - name: Check for pin changes
+              id: pins
+              run: |
+                  if cmp -s base/flake.lock candidate/flake.lock &&
+                      cmp -s base/nix/artifacts.json candidate/nix/artifacts.json; then
+                      echo "The pins match the base commit."
+                  else
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Install Nix
+              if: steps.pins.outputs.changed == 'true'
+              uses: cachix/install-nix-action@v32
+              with:
+                  github_access_token: ${{ github.token }}
+
+            - name: Check the proposed flake
+              if: steps.pins.outputs.changed == 'true'
+              run: nix flake check --no-update-lock-file ./candidate
+
+            - name: Scan the Home Manager generations
+              id: scan
+              if: steps.pins.outputs.changed == 'true'
+              run: |
+                  policy=base/.github/scripts/check-supply-chain.sh
+                  # Use the proposed script for the first pull request that adds the check.
+                  if [[ ! -f $policy ]]; then
+                      policy=candidate/.github/scripts/check-supply-chain.sh
+                  fi
+                  nix shell --no-update-lock-file --inputs-from ./base nixpkgs#syft nixpkgs#grype nixpkgs#jq \
+                      --command bash "$policy" ./base ./candidate
+
+    report:
+        needs: supply-chain
+        if: >-
+            !cancelled() &&
+            needs.supply-chain.outputs.pins-changed == 'true' &&
+            github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            pull-requests: write
+        steps:
+            - name: Post the vulnerability analysis
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                  REPORT: ${{ needs.supply-chain.outputs.report }}
+                  SCAN_STATUS: ${{ needs.supply-chain.result }}
+              run: |
+                  gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
+                      jq -e --arg sha "$HEAD_SHA" '.state == "open" and .head.sha == $sha' >/dev/null
+
+                  comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+                  marker='<!-- home-manager-vulnerability-analysis -->'
+                  comment_id=$(gh api --paginate --slurp "$comments" |
+                      jq -r --arg marker "$marker" 'first(.[][] | select(
+                        .user.login == "github-actions[bot]" and (.body | startswith($marker))) | .id) // empty')
+                  method=POST
+                  if [[ -n $comment_id ]]; then
+                      method=PATCH
+                      comments="repos/$GITHUB_REPOSITORY/issues/comments/$comment_id"
+                  fi
+
+                  if [[ $SCAN_STATUS == success && -n $REPORT ]]; then
+                      message=$(jq -er 'strings' <<<"$REPORT")
+                  else
+                      message=$'### Vulnerability analysis\n\nThe check could not complete the vulnerability analysis.'
+                  fi
+                  printf '%s\n%s\n\nPR commit %s. [Full scan summary](%s/%s/actions/runs/%s)\n' \
+                      "$marker" "$message" "$HEAD_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" |
+                      jq -Rs '{body: .}' | gh api --method "$method" "$comments" --input - >/dev/null
+
+    merge-clean-pin:
+        needs: [supply-chain, report]
+        if: >-
+            needs.supply-chain.outputs.decision == 'clean' &&
+            needs.supply-chain.outputs.report != '' &&
+            github.actor == github.event.pull_request.user.login &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.base.ref == github.event.repository.default_branch &&
+            ((github.actor == 'dependabot[bot]' && startsWith(github.event.pull_request.head.ref, 'dependabot/nix/')) ||
+            (github.event.pull_request.user.type == 'Bot' && github.event.pull_request.head.ref == 'automation/update-pins'))
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            contents: write
+            pull-requests: read
+        steps:
+            - name: Check out the base commit
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.event.pull_request.base.sha }}
+                  persist-credentials: false
+
+            - name: Merge the checked commit
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+                  BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                  PIN_PATH: ${{ startsWith(github.event.pull_request.head.ref, 'dependabot/nix/') && 'flake.lock' || 'nix/artifacts.json' }}
+              run: bash .github/scripts/merge-checked-pin.sh "$PR_NUMBER" "$BASE_BRANCH" "$HEAD_SHA" "$PIN_PATH"

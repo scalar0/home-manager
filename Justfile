@@ -17,13 +17,17 @@ switch upgrade="0":
 check:
     nix flake check
 
-# Move Nixpkgs, Home Manager, and the release pins to their latest versions, then build without activation. A pin changes only when the download matches the GitHub asset digest and cosign verifies a build attestation from a workflow of its repository. Use `git restore flake.lock nix` to undo.
+# Update the locked inputs and release pins. Check the flake without activation.
 update:
+    nix flake update
+    just update-artifacts
+
+# Update release pins after GitHub digest and Cosign attestation checks. Check the flake with the current lock file.
+update-artifacts:
     #!/usr/bin/env bash
     set -euo pipefail
     bundle=$(mktemp)
     trap 'rm -f "$bundle"' EXIT
-    nix flake update
     # A failed command inside `for ... in $(...)` does not stop the script, so read the names first.
     names=$(jq -r 'del(."$schema") | keys[]' "{{ artifacts }}")
     for name in $names; do
@@ -66,7 +70,7 @@ update:
         '.[$n] += {tag: $tag, url: $url, sha256: $sha256}' "{{ artifacts }}" >"{{ artifacts }}.tmp"
       mv "{{ artifacts }}.tmp" "{{ artifacts }}"
     done
-    nix flake check
+    nix flake check --no-update-lock-file
 
 # Upgrade everything: move the locked inputs and pins, apply them, and upgrade the tools that activation installs. This replaces a manual update script.
 upgrade: update (switch "1")
