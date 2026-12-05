@@ -21,7 +21,7 @@ in
         run env UV_NO_MODIFY_PATH=1 PATH=${env.installerPath} \
           sh -c 'curl -LsSf https://astral.sh/uv/install.sh | sh'
       elif ${env.upgrade}; then
-        run ${uv} self update
+        run env UV_NO_MODIFY_PATH=1 PATH=${env.installerPath} ${uv} self update
         # --exclude-newer keeps releases newer than the profile age out of the tool upgrades.
         run ${uv} tool upgrade --all --exclude-newer "${toString profile.minimumReleaseAgeDays} days"
       fi

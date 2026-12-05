@@ -6,9 +6,12 @@ artifacts := "nix/artifacts.json"
 default:
     @just --list
 
-# Apply the configuration for the current $USER and $HOME. Home Manager adds the .pre-hm suffix to files that it replaces. Activation installs only the missing tools. With upgrade=1, activation also upgrades Rust toolchains, cargo tools, uv and its tools, Python, pnpm global packages, Node, and rtk.
+# Home Manager adds the .pre-hm suffix to files that it replaces.
+# Activation installs only the missing tools.
+# Apply the configuration for the current $USER and $HOME. Run `just switch upgrade=1` to also upgrade installed tools.
+[positional-arguments]
 switch upgrade="0":
-    HM_UPGRADE={{ upgrade }} home-manager switch -b pre-hm --impure --flake .
+    HM_UPGRADE="${1#upgrade=}" home-manager switch -b pre-hm --impure --flake .
 
 # Check the Home Manager build, the Nix format, the Nix lint and dead-code rules, and the shell scripts. Run `nix fmt` to fix the Nix format.
 check:
