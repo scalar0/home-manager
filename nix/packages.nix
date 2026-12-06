@@ -18,7 +18,6 @@ with pkgs;
   typst
   wild-unwrapped # The wrapped package adds an `ld` that conflicts with the clang wrapper.
   xan
-  pnpm
   git
   git-lfs
   gh

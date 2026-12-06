@@ -91,7 +91,8 @@ They stay only in the Windows `~/.config/git` directory.
 | Default Rust toolchain                             | rustup from Nixpkgs, during activation            | Latest stable on each upgrade |
 | Other installed Rust toolchains                    | `rustup update` during activation                 | Latest on each upgrade       |
 | Project Rust toolchains                            | rustup, from each project's `rust-toolchain.toml` | Project choice               |
-| pnpm, LLVM, and other CLIs                         | Nixpkgs unstable                                  | Latest at the lock time      |
+| LLVM and other CLIs                               | Nixpkgs unstable                                  | Latest at the lock time      |
+| pnpm                                               | GitHub release archive, through Home Manager      | Latest verified release pin  |
 | Compiler, pkg-config, and OpenSSL for crate builds | Nixpkgs unstable                                  | Latest at the lock time      |
 | Rust CLI tools where Nixpkgs has the latest crate  | Nixpkgs unstable                                  | Latest at the lock time      |
 | Other Rust CLI tools                               | `cargo install` during activation                 | Latest on each upgrade       |

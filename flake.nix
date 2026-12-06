@@ -40,7 +40,7 @@
       home = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         extraSpecialArgs = {
-          inherit account profile;
+          inherit account profile vendor;
           packages = import ./nix/packages.nix { inherit pkgs vendor; };
         };
         modules = [ ./nix/home.nix ];

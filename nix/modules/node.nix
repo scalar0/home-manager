@@ -1,15 +1,25 @@
-# Node and the pnpm global packages. Nixpkgs provides pnpm itself. `just update` moves it.
+# Pnpm, Node, and the pnpm global packages.
 {
   pkgs,
   lib,
   profile,
   env,
+  vendor,
   ...
 }:
 let
-  pnpm = "env -C ${env.home} PNPM_HOME=${env.pnpmHome} PATH=${env.pnpmHome}/bin:/usr/bin:/bin ${pkgs.pnpm}/bin/pnpm";
+  pnpmPackage = vendor.pnpm.overrideAttrs (old: {
+    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.makeWrapper ];
+    postInstall = ''
+      ln -s pnpm "$out/bin/pn"
+      makeWrapper "$out/bin/pnpm" "$out/bin/pnpx" --add-flags dlx
+      ln -s pnpx "$out/bin/pnx"
+    '';
+  });
+  pnpm = "env -C ${env.home} PNPM_HOME=${env.pnpmHome} PATH=${env.pnpmHome}/bin:/usr/bin:/bin ${pnpmPackage}/bin/pnpm";
 in
 {
+  home.packages = [ pnpmPackage ];
   home.sessionVariables.PNPM_HOME = env.pnpmHome;
 
   # minimumReleaseAge (minutes) keeps releases newer than the profile age out of global installs.

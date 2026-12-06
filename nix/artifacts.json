@@ -6,5 +6,12 @@
     "tag": "v2026.47.12",
     "url": "https://github.com/aspect-build/aspect-cli/releases/download/v2026.47.12/aspect-launcher-x86_64-unknown-linux-musl",
     "sha256": "a49be533dc38314bbc9d578a9a7c537a5ec10d2a5e296ed5a909d43c4b68a237"
+  },
+  "pnpm": {
+    "repository": "pnpm/pnpm",
+    "asset": "pnpm-linux-x64-musl.tar.gz",
+    "tag": "v12.26.0",
+    "url": "https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm-linux-x64-musl.tar.gz",
+    "sha256": "69a290bc5f10574bac61086b969c902f73d979c6a1d81070600ba95408cabbe8"
   }
 }

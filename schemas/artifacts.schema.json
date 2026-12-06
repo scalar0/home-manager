@@ -21,7 +21,7 @@
       },
       "asset": {
         "type": "string",
-        "description": "The release asset name. The asset is a single executable."
+        "description": "The release asset name. Use an executable or a .tar.gz archive. The archive must contain an executable at its root with the same name as the artifact key."
       },
       "tag": {
         "type": "string",
