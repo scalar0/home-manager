@@ -14,9 +14,20 @@ Run `just --list` for the recipes after the first switch.
 1. Create the WSL instance with any Linux account.
    The flake reads the account from `$USER` and `$HOME`.
 2. Enable systemd in `/etc/wsl.conf`, then restart the instance.
-3. Install Nix with the official installer:
-   `curl --proto '=https' --tlsv1.2 -sSfL https://nixos.org/nix/install | sh -s -- --daemon --yes`
+3. Install Nix with the official installer.
+
+   ```bash
+   (
+     set -eu
+     installer=$(mktemp)
+     trap 'rm -f -- "$installer"' EXIT
+     curl --proto '=https' --tlsv1.2 -fsSL --output "$installer" https://nixos.org/nix/install
+     sh "$installer" --daemon --yes
+   )
+   ```
+
 4. Open a new shell.
+   Run `nix --version` to check the installation.
 5. Clone this repository with HTTPS into `~/.config/home-manager`, and go into it.
    This path must match `repositoryPath` in [the profile](nix/profile.json).
 6. Apply the configuration with the locked Home Manager:

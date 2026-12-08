@@ -27,7 +27,7 @@ in
     # The native installer puts the launcher into ~/.local/bin. Claude Code then updates itself.
     claudeCode = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       if [[ ! -x ${env.localBin}/claude ]]; then
-        run env PATH=${env.installerPath} bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
+        run ${env.installScript} bash https://claude.ai/install.sh "${env.localBin}/claude"
       fi
     '';
 
@@ -66,9 +66,9 @@ in
           fi
           warnEcho "Cannot find the latest rtk release. Keeping $installed."
         elif [[ $latest != "$installed" ]]; then
-          if ! run env RTK_VERSION="$latest" PATH=${env.installerPath} \
-            sh -c 'curl -fsSL "https://raw.githubusercontent.com/rtk-ai/rtk/$RTK_VERSION/install.sh" | sh'; then
-            if [[ -z $installed ]]; then
+          if ! run env RTK_VERSION="$latest" ${env.installScript} sh \
+            "https://raw.githubusercontent.com/rtk-ai/rtk/$latest/install.sh" "${rtkBin}"; then
+            if [[ -z $installed || ! -f ${rtkBin} || ! -x ${rtkBin} ]]; then
               errorEcho "Cannot install rtk $latest."
               exit 1
             fi
@@ -84,8 +84,7 @@ in
     codex = lib.hm.dag.entryAfter [ "writeBoundary" "linkGeneration" ] ''
       codex=${env.localBin}/codex
       if [[ ! -x $codex ]]; then
-        run env CODEX_NON_INTERACTIVE=1 PATH=${env.installerPath} \
-          sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+        run env CODEX_NON_INTERACTIVE=1 ${env.installScript} sh https://chatgpt.com/codex/install.sh "$codex"
       fi
       completions=${env.home}/.local/share/bash-completion/completions
       if [[ -x $codex && ! -v DRY_RUN ]]; then

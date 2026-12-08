@@ -22,17 +22,28 @@ update:
     nix flake update
     just update-artifacts
 
-# Update release pins after GitHub digest and Cosign attestation checks. Check the flake with the current lock file.
+# Publish the release pins together after all digest, attestation, and flake checks pass.
 update-artifacts:
     #!/usr/bin/env bash
     set -euo pipefail
-    bundle=$(mktemp)
-    trap 'rm -f "$bundle"' EXIT
+    manifest=$(realpath "{{ artifacts }}")
+    # Serialize pin updates in this checkout.
+    exec 9<"${manifest%/*}"
+    flock --exclusive 9
+    source=$(nix flake metadata --json --no-update-lock-file . | jq -er .path)
+    scratch=$(mktemp -d "${manifest%/*}/.pin-update.XXXXXXXX")
+    trap 'rm -rf -- "$scratch"' EXIT
+    candidate="$scratch/flake"
+    mkdir "$candidate"
+    # Copy the flake inputs with write access. Keep the executable bits on Git hooks.
+    tar -C "$source" --mode='u+w' -cf - . | tar -C "$candidate" -xf -
+    updated="$candidate/{{ artifacts }}"
+    bundle="$scratch/bundle"
     # A failed command inside `for ... in $(...)` does not stop the script, so read the names first.
-    names=$(jq -r 'del(."$schema") | keys[]' "{{ artifacts }}")
+    names=$(jq -r 'del(."$schema") | keys[]' "$updated")
     for name in $names; do
-      repository=$(jq -r --arg n "$name" '.[$n].repository' "{{ artifacts }}")
-      asset=$(jq -r --arg n "$name" '.[$n].asset' "{{ artifacts }}")
+      repository=$(jq -r --arg n "$name" '.[$n].repository' "$updated")
+      asset=$(jq -r --arg n "$name" '.[$n].asset' "$updated")
       release=$(curl -fsSL "https://api.github.com/repos/$repository/releases/latest")
       tag=$(jq -r '.tag_name' <<<"$release")
       digest=$(jq -r --arg a "$asset" '.assets[] | select(.name == $a) | .digest' <<<"$release")
@@ -67,10 +78,18 @@ update-artifacts:
         exit 1
       fi
       jq --arg n "$name" --arg tag "$tag" --arg url "$url" --arg sha256 "$sha256" \
-        '.[$n] += {tag: $tag, url: $url, sha256: $sha256}' "{{ artifacts }}" >"{{ artifacts }}.tmp"
-      mv "{{ artifacts }}.tmp" "{{ artifacts }}"
+        '.[$n] += {tag: $tag, url: $url, sha256: $sha256}' "$updated" >"$scratch/next.json"
+      mv "$scratch/next.json" "$updated"
     done
-    nix flake check --no-update-lock-file
+    nix flake check --no-update-lock-file "path:$candidate"
+    if ! cmp -s "$manifest" "$source/{{ artifacts }}"; then
+      echo "The release pins changed during the update. Run it again." >&2
+      exit 1
+    fi
+    if ! cmp -s "$manifest" "$updated"; then
+      chmod --reference="$manifest" "$updated"
+      mv -- "$updated" "$manifest"
+    fi
 
 # Upgrade everything: move the locked inputs and pins, apply them, and upgrade the tools that activation installs. This replaces a manual update script.
 upgrade: update (switch "1")

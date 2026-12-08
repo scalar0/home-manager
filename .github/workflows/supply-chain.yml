@@ -15,7 +15,7 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 45
         outputs:
-            pins-changed: ${{ steps.pins.outputs.changed }}
+            pins-changed: ${{ steps.changes.outputs.pins }}
             decision: ${{ steps.scan.outputs.decision }}
             report: ${{ steps.scan.outputs.report }}
         steps:
@@ -23,6 +23,7 @@ jobs:
               uses: actions/checkout@v7
               with:
                   path: candidate
+                  fetch-depth: 2
                   persist-credentials: false
 
             - name: Check out the base commit
@@ -32,29 +33,31 @@ jobs:
                   path: base
                   persist-credentials: false
 
-            - name: Check for pin changes
-              id: pins
+            - name: Select checks for the proposed merge
+              id: changes
               run: |
-                  if cmp -s base/flake.lock candidate/flake.lock &&
-                      cmp -s base/nix/artifacts.json candidate/nix/artifacts.json; then
-                      echo "The pins match the base commit."
-                  else
-                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                  files=$(git -C candidate diff --no-renames --name-only HEAD^1 HEAD -- \
+                      flake.nix flake.lock Justfile statix.toml nix/ schemas/ .github/workflows/supply-chain.yml)
+                  if [[ -n $files ]]; then
+                      echo "flake=true" >> "$GITHUB_OUTPUT"
+                  fi
+                  if grep -Fxq -e flake.lock -e nix/artifacts.json <<< "$files"; then
+                      echo "pins=true" >> "$GITHUB_OUTPUT"
                   fi
 
             - name: Install Nix
-              if: steps.pins.outputs.changed == 'true'
+              if: steps.changes.outputs.flake == 'true'
               uses: cachix/install-nix-action@v32
               with:
                   github_access_token: ${{ github.token }}
 
             - name: Check the proposed flake
-              if: steps.pins.outputs.changed == 'true'
+              if: steps.changes.outputs.flake == 'true'
               run: nix flake check --no-update-lock-file ./candidate
 
             - name: Scan the Home Manager generations
               id: scan
-              if: steps.pins.outputs.changed == 'true'
+              if: steps.changes.outputs.pins == 'true'
               run: |
                   policy=base/.github/scripts/check-supply-chain.sh
                   # Use the proposed script for the first pull request that adds the check.

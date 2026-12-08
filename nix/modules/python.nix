@@ -18,8 +18,7 @@ in
     # Home Manager owns the shell files, so the installer must not change PATH.
     uv = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       if [[ ! -x ${uv} ]]; then
-        run env UV_NO_MODIFY_PATH=1 PATH=${env.installerPath} \
-          sh -c 'curl -LsSf https://astral.sh/uv/install.sh | sh'
+        run env UV_NO_MODIFY_PATH=1 ${env.installScript} sh https://astral.sh/uv/install.sh "${uv}"
       elif ${env.upgrade}; then
         run env UV_NO_MODIFY_PATH=1 PATH=${env.installerPath} ${uv} self update
         # --exclude-newer keeps releases newer than the profile age out of the tool upgrades.
