@@ -30,7 +30,8 @@ update-artifacts:
     # Serialize pin updates in this checkout.
     exec 9<"${manifest%/*}"
     flock --exclusive 9
-    source=$(nix flake metadata --json --no-update-lock-file . | jq -er .path)
+    # Copy the flake to the Nix store so tar can read it.
+    source=$(nix flake archive --json --no-update-lock-file . | jq -er .path)
     scratch=$(mktemp -d "${manifest%/*}/.pin-update.XXXXXXXX")
     trap 'rm -rf -- "$scratch"' EXIT
     candidate="$scratch/flake"
