@@ -24,7 +24,7 @@ let
               fi
             ''
             + ''
-              while [[ ! -f flake.nix || ! -f nix/artifacts.json ]]; do
+              while [[ ! -f flake.nix || ! -f nix/home.nix ]]; do
                 if [[ $PWD == / ]]; then
                   printf 'Run this command from the Home Manager checkout.\n' >&2
                   exit 1
@@ -54,33 +54,17 @@ in
     '';
   };
 
-  update-artifacts = app {
-    name = "update-artifacts";
-    description = "Verify downloads and update the release pins";
-    runtimeInputs = with pkgs; [
-      coreutils
-      cosign
-      curl
-      diffutils
-      gnutar
-      jq
-      util-linux
-    ];
-    text = builtins.readFile ./scripts/update-artifacts.sh;
-  };
-
   update = app {
     name = "update";
-    description = "Update the flake inputs and verified release pins";
+    description = "Update the flake inputs";
     text = ''
-      nix flake update
-      exec nix run .#update-artifacts
+      exec nix flake update
     '';
   };
 
   upgrade = app {
     name = "upgrade";
-    description = "Update the pins, apply Home Manager, and upgrade the installed tools";
+    description = "Update the flake inputs, apply Home Manager, and upgrade the installed tools";
     text = ''
       nix run .#update
       exec nix run .#switch -- --upgrade

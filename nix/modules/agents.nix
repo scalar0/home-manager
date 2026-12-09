@@ -1,19 +1,31 @@
-# Claude Code, Codex, their shared instructions and managed settings, and rtk.
+# Shared instructions and managed settings for Claude Code and Codex.
 {
   config,
   pkgs,
   lib,
   profile,
   env,
-  vendor,
   ...
 }:
 let
-  rtkBin = "${env.localBin}/rtk";
   agentInstructions = "${env.home}/${profile.repositoryPath}/nix/files/agents/AGENTS.md";
-  # The build converts the managed Codex config to JSON, so an invalid TOML file fails the build.
-  codexManaged = pkgs.runCommand "codex-config.json" { } ''
-    ${pkgs.remarshal}/bin/toml2json ${../files/codex/config.toml} > "$out"
+  codexTemplate = pkgs.runCommand "codex-config.toml" { } ''
+    ${pkgs.remarshal}/bin/toml2json ${../files/codex/config.toml} >/dev/null
+    cp ${../files/codex/config.toml} "$out"
+  '';
+  writePrivateSettings = pkgs.writeShellScript "write-private-agent-settings" ''
+    set -euo pipefail
+    destination=$1
+    temporary=$(${pkgs.coreutils}/bin/mktemp -- "$destination.XXXXXX")
+    trap '${pkgs.coreutils}/bin/rm -f -- "$temporary"' EXIT
+
+    ${pkgs.coreutils}/bin/cat > "$temporary"
+    case "$destination" in
+      *.json) ${pkgs.jq}/bin/jq -se 'length == 1 and (.[0] | type) == "object"' "$temporary" >/dev/null ;;
+      *.toml) ${pkgs.remarshal}/bin/toml2json "$temporary" >/dev/null ;;
+    esac
+    ${pkgs.coreutils}/bin/chmod 600 "$temporary"
+    ${pkgs.coreutils}/bin/mv -fT -- "$temporary" "$destination"
   '';
 in
 {
@@ -27,80 +39,64 @@ in
         ''
           export CODEX_HOME="$TMPDIR/codex-home"
           mkdir -p "$CODEX_HOME"
-          ${vendor.codex}/bin/codex completion bash > "$out"
+          ${pkgs.codex}/bin/codex completion bash > "$out"
         '';
   };
 
   home.activation = {
-    # The native installer puts the launcher into ~/.local/bin. Claude Code then updates itself.
-    claudeCode = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      if [[ ! -x ${env.localBin}/claude ]]; then
-        run ${env.installScript} bash https://claude.ai/install.sh "${env.localBin}/claude"
-      fi
-    '';
-
     # Claude Code writes settings.json itself, for example on /model, so it stays a real file.
     # The keys in the managed file win. Claude Code keeps the keys that the managed file does not set.
     claudeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      settings=${env.home}/.claude/settings.json
-      run mkdir -p ${env.home}/.claude
+      settings=${lib.escapeShellArg "${env.home}/.claude/settings.json"}
+      run mkdir -p ${lib.escapeShellArg "${env.home}/.claude"}
       if [[ -f $settings ]]; then
-        merged=$(${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$settings" ${../files/claude/settings.json})
+        merged=$(${pkgs.jq}/bin/jq -se '
+          if length == 2 and all(.[]; type == "object") then .[0] * .[1]
+          else error("Expected two JSON settings objects.")
+          end
+        ' "$settings" ${../files/claude/settings.json})
       else
-        merged=$(cat ${../files/claude/settings.json})
+        merged=$(${pkgs.coreutils}/bin/cat ${../files/claude/settings.json})
       fi
       if [[ ! -v DRY_RUN ]]; then
-        printf '%s\n' "$merged" >"$settings.tmp" && mv -f "$settings.tmp" "$settings"
+        printf '%s\n' "$merged" | ${writePrivateSettings} "$settings"
       fi
     '';
 
-    # The official installer puts the latest release into ~/.local/bin after a SHA-256 check.
-    # It has no update command, so an upgrade runs it only when the latest tag differs.
-    # A switch runs it only when rtk is missing.
-    # The installer script comes from the same tag as the release, not from the changing master branch.
-    # A failed update keeps the installed version and does not stop activation.
-    rtk = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      if ${env.upgrade} || [[ ! -x ${rtkBin} ]]; then
-        installed=""
-        if [[ -x ${rtkBin} ]]; then
-          installed=v$(${rtkBin} --version | ${pkgs.gawk}/bin/awk '{print $2}')
-        fi
-        latest=$(${pkgs.curl}/bin/curl -fsSI https://github.com/rtk-ai/rtk/releases/latest \
-          | ${pkgs.gnused}/bin/sed -nE 's|^location: .*/tag/([^[:space:]]+).*|\1|Ip') || latest=""
-        if [[ -z $latest ]]; then
-          if [[ -z $installed ]]; then
-            errorEcho "Cannot find the latest rtk release."
-            exit 1
-          fi
-          warnEcho "Cannot find the latest rtk release. Keeping $installed."
-        elif [[ $latest != "$installed" ]]; then
-          if ! run env RTK_VERSION="$latest" ${env.installScript} sh \
-            "https://raw.githubusercontent.com/rtk-ai/rtk/$latest/install.sh" "${rtkBin}"; then
-            if [[ -z $installed || ! -f ${rtkBin} || ! -x ${rtkBin} ]]; then
-              errorEcho "Cannot install rtk $latest."
-              exit 1
+    # windowsLinks resolves the Windows profile used for both links and deny rules.
+    codexConfig = lib.hm.dag.entryAfter [ "linkGeneration" "windowsLinks" ] ''
+      run mkdir -p ${lib.escapeShellArg "${env.home}/.codex"}
+      if [[ ! -v DRY_RUN ]]; then
+        (
+          settings=${lib.escapeShellArg "${env.home}/.codex/config.toml"}
+          managed=$(
+            ${pkgs.coreutils}/bin/cat ${codexTemplate}
+            printf '\n[permissions.workspace-no-cloud.filesystem]\n'
+            ${pkgs.jq}/bin/jq -nr --arg windows "$windows" --args '
+              $ARGS.positional[] as $dir |
+              ("~/" + $dir), ($windows + "/" + $dir) |
+              @json + " = \"deny\""
+            ' ${lib.escapeShellArgs env.cloudConfigDirs}
+          )
+          settingsText=$managed
+          if [[ -f $settings ]]; then
+            current=$(${pkgs.remarshal}/bin/toml2json "$settings")
+            managedJson=$(${pkgs.remarshal}/bin/toml2json <<<"$managed")
+            merged=$(${pkgs.jq}/bin/jq -S --argjson managed "$managedJson" '
+              del(.sandbox_mode, .sandbox_workspace_write) |
+              . * $managed |
+              .permissions[$managed.default_permissions] = $managed.permissions[$managed.default_permissions]
+            ' <<<"$current")
+            if [[ "$(${pkgs.jq}/bin/jq -S . <<<"$current")" != "$merged" ]]; then
+              settingsText=$(${pkgs.remarshal}/bin/json2toml <<<"$merged")
+            elif [[ $(${pkgs.coreutils}/bin/stat -c '%a' -- "$settings") == 600 && ! -L $settings ]]; then
+              exit 0
+            else
+              settingsText=$(${pkgs.coreutils}/bin/cat "$settings")
             fi
-            warnEcho "Cannot update rtk to $latest. Keeping $installed. Switch again later."
           fi
-        fi
-      fi
-    '';
-
-    # Codex writes config.toml itself (project trust, hook trust, tooltips), so it stays a real file.
-    # The first switch copies the managed file with its comments.
-    # Later switches merge it in: the managed keys win, and Codex keeps the other keys.
-    # A switch rewrites the file only when the merge changes a value. The rewrite drops the comments.
-    codexConfig = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      config=${env.home}/.codex/config.toml
-      run mkdir -p ${env.home}/.codex
-      if [[ ! -f $config ]]; then
-        run install -m 644 ${../files/codex/config.toml} "$config"
-      else
-        current=$(${pkgs.remarshal}/bin/toml2json "$config")
-        merged=$(${pkgs.jq}/bin/jq -s '.[0] * .[1]' <(printf '%s' "$current") ${codexManaged})
-        if [[ "$(${pkgs.jq}/bin/jq -S . <<<"$current")" != "$(${pkgs.jq}/bin/jq -S . <<<"$merged")" && ! -v DRY_RUN ]]; then
-          printf '%s' "$merged" | ${pkgs.remarshal}/bin/json2toml >"$config.tmp" && mv -f "$config.tmp" "$config"
-        fi
+          printf '%s\n' "$settingsText" | ${writePrivateSettings} "$settings"
+        )
       fi
     '';
 

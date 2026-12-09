@@ -2,7 +2,12 @@
 set -euo pipefail
 
 base=$(realpath "${1:?Set the base checkout path.}")
-candidate=$(realpath "${2:?Set the candidate checkout path.}")
+compare=0
+candidate=$base
+if (($# > 1)); then
+  compare=1
+  candidate=$(realpath "$2")
+fi
 policy_dir=$(dirname "$(realpath "$0")")
 scratch=$(mktemp -d)
 store="$scratch/store"
@@ -40,7 +45,13 @@ export GRYPE_BY_CVE=true
 grype db update
 export GRYPE_DB_AUTO_UPDATE=false
 
-scan_generation "$base" "$scratch/base.json"
+if ((compare)); then
+  scan_generation "$base" "$scratch/base.json"
+  finding_kind='new vulnerabilities'
+else
+  printf '%s\n' '{"matches":[]}' >"$scratch/base.json"
+  finding_kind='vulnerabilities'
+fi
 scan_generation "$candidate" "$scratch/candidate.json"
 
 jq -s -f "$policy_dir/new-grype-findings.jq" "$scratch/base.json" "$scratch/candidate.json" >"$scratch/new.json"
@@ -51,12 +62,14 @@ write_report() {
   echo '### Vulnerability analysis'
   echo
   if ((finding_count == 0)); then
-    echo 'Grype found no new vulnerabilities in the Home Manager runtime closure.'
+    printf 'Grype found no %s in the Home Manager runtime closure.\n' "$finding_kind"
     return
   fi
 
-  printf 'New vulnerability findings in the Home Manager runtime closure (%s)\n' "$finding_count"
-  echo 'Review the findings before you merge this pull request manually.'
+  printf 'Grype found %s in the Home Manager runtime closure (%s).\n' "$finding_kind" "$finding_count"
+  if ((compare)); then
+    echo 'Review the findings before you merge this pull request manually.'
+  fi
   echo
   echo '```text'
   printf 'Severity\tAdvisory\tPackage\tVersion\tSource\n'
@@ -69,7 +82,11 @@ write_report() {
 }
 
 write_report "$finding_count" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+if ((! compare)) && jq -e 'any(.[]; .severity == "High" or .severity == "Critical")' "$scratch/new.json" >/dev/null; then
+  echo 'Review the high or critical vulnerability findings.' >&2
+  exit 1
+fi
+if ((compare)) && [[ -n ${GITHUB_OUTPUT:-} ]]; then
   decision=review
   if ((finding_count == 0)); then
     decision=clean

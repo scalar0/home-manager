@@ -5,8 +5,8 @@ platform: Ubuntu 26.04 on WSL2, x86_64
 
 # WSL development environment
 
-This Nix flake installs my development environment on a new Ubuntu WSL2 instance.
-Home Manager applies the full environment.
+Home Manager configures the Ubuntu WSL2 host and installs tools for maintenance and standalone tasks.
+Each project supplies its development tools through its flake.
 
 ## Install
 
@@ -34,29 +34,26 @@ Home Manager applies the full environment.
    After this switch, Home Manager enables the features in `~/.config/nix/nix.conf`.
 7. Open a new shell.
 8. Run `gh auth login`.
-9. Run `claude` and log in.
-10. Run `codex` and log in.
+9. Run `codex` and log in.
 
 If the switch stops, fix the reported problem and run it again.
 After the first switch, `home-manager switch -b pre-hm --impure` works from any directory, because `~/.config/home-manager` is the Home Manager default.
 Keep the clone after the installation.
 The links for the agent instructions point into the clone.
-The first switch compiles all cargo tools, so it takes a long time.
 Nix reads only files that Git tracks, so run `git add` on new files before a switch.
 
 ## Maintain the checkout
 
 Run these commands from the checkout.
 
-| Command                         | Action                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------- |
-| `nix fmt`                       | Format the source files.                                                   |
-| `nix flake check`               | Build and check the Home Manager generation.                               |
-| `nix run .#switch`              | Apply the configuration for the current account.                           |
-| `nix run .#switch -- --upgrade` | Apply the configuration and upgrade the tools that activation installs.    |
-| `nix run .#update-artifacts`    | Verify the release downloads and update the artifact pins.                 |
-| `nix run .#update`              | Update the flake inputs and the verified release pins.                     |
-| `nix run .#upgrade`             | Update the pins, apply the configuration, and upgrade the installed tools. |
+| Command                         | Action                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `nix fmt`                       | Format the source files.                                                           |
+| `nix flake check`               | Build and check the Home Manager generation.                                       |
+| `nix run .#switch`              | Apply the configuration for the current account.                                   |
+| `nix run .#switch -- --upgrade` | Apply the configuration and upgrade Python and uv tools.                           |
+| `nix run .#update`              | Update the flake inputs.                                                           |
+| `nix run .#upgrade`             | Update the flake inputs, apply the configuration, and upgrade the installed tools. |
 
 ## How the parts fit
 
@@ -64,14 +61,11 @@ Run these commands from the checkout.
 flowchart LR
   installer[Official Nix installer] --> hm[home-manager switch]
   hm --> pkgs[Nixpkgs packages]
-  hm --> rustup[rustup installs the default Rust toolchain]
-  hm --> cargo[cargo install: latest crates]
-  hm --> claude[Claude Code native installer and settings]
-  hm --> codex[Pinned Codex release and config]
-  hm --> rtk[Official rtk installer]
-  hm --> uv[Official uv installer]
+  hm --> claude[Claude Code settings]
+  hm --> codex[Codex from Nixpkgs and managed config]
+  pkgs --> rtk[rtk]
+  pkgs --> uv[uv]
   uv --> python[uv installs the latest CPython]
-  hm --> pnpm[pnpm installs the latest Node]
   hm --> links[Links to Windows settings]
   hm --> rules[Clone of the Codex rules]
 ```
@@ -82,9 +76,6 @@ flowchart LR
 - [Agent instructions for Claude Code and Codex ](nix/files/agents/AGENTS.md)
 - [Claude Code managed settings ](nix/files/claude/settings.json) and [Codex managed config ](nix/files/codex/config.toml)
 - [Nix packages ](nix/packages.nix)
-- [Default Rust toolchain and components ](nix/rust-toolchain.toml)
-- [Cargo tools ](nix/cargo-tools.json)
-- [Release binaries that Nixpkgs and crates.io do not have ](nix/artifacts.json)
 - [Nixpkgs and Home Manager revisions ](flake.lock)
 - [Base settings and dotfiles ](nix/home.nix), [one module for each area ](nix/modules), [shared values ](nix/env.nix), and [files](nix/files)
 - [Nix lint rules ](statix.toml)
@@ -116,40 +107,35 @@ A repository can use the [Perl commit-message validator](nix/files/git-hooks/com
 
 ## Ownership of tools
 
-| Tool area                                          | Owner                                                                | Version policy                            |
-| -------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------- |
-| Default Rust toolchain                             | rustup from Nixpkgs, during activation                               | Latest stable on each upgrade             |
-| Other installed Rust toolchains                    | `rustup update` during activation                                    | Latest on each upgrade                    |
-| Project Rust toolchains                            | rustup, from each project's `rust-toolchain.toml`                    | Project choice                            |
-| LLVM and other CLIs                                | Nixpkgs unstable                                                     | Latest at the lock time                   |
-| pnpm                                               | GitHub release archive, through Home Manager                         | Latest verified release pin               |
-| Compiler, pkg-config, and OpenSSL for crate builds | Nixpkgs unstable                                                     | Latest at the lock time                   |
-| Rust CLI tools where Nixpkgs has the latest crate  | Nixpkgs unstable                                                     | Latest at the lock time                   |
-| Other Rust CLI tools                               | `cargo install` during activation                                    | Latest on each upgrade                    |
-| uv                                                 | Official installer, then `uv self update`                            | Latest on each upgrade                    |
-| uv tools                                           | `uv tool upgrade --all` during activation                            | Latest release older than the minimum age |
-| pnpm global packages                               | `pnpm update --global --latest` during activation                    | Latest release older than the minimum age |
-| rtk                                                | Official installer from the release tag, when a newer release exists | Latest on each upgrade                    |
-| Claude Code                                        | Native installer once, then its own updates                          | Latest                                    |
-| Codex                                              | OpenAI release archive, through Home Manager                         | Latest verified release pin               |
-| Python runtimes                                    | uv during activation                                                 | Latest stable CPython                     |
-| Node                                               | pnpm during activation                                               | Latest stable release                     |
-| Shared Git config, identities, and commit template | Windows `~/.config/git`, through a directory link                    | Not applicable                            |
-| WSL-only Git overrides                             | [WSL gitconfig](nix/files/git/wsl.gitconfig) as `~/.gitconfig`       | Not applicable                            |
-| AWS and Azure                                      | Windows `~/.aws` and `~/.azure`, through links                       | Not applicable                            |
-| Docker                                             | Windows Docker Desktop integration                                   | Not applicable                            |
+| Tool area                                          | Owner                                                          | Version policy                            |
+| -------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------- |
+| Host command-line tools                            | [Home Manager package list](nix/packages.nix)                  | Nixpkgs lock                              |
+| Tools for this checkout                            | [Flake apps, checks, and formatter](flake.nix)                 | Nixpkgs lock                              |
+| Project build tools, runtimes, and linters         | Each project's flake and toolchain configuration               | Project choice                            |
+| uv tools                                           | `uv tool upgrade --all` during activation                      | Latest release older than the minimum age |
+| uv, rtk, and Codex                                 | Nixpkgs, through Home Manager                                  | Nixpkgs lock                              |
+| Python runtimes                                    | uv during activation                                           | Latest stable CPython                     |
+| Shared Git config, identities, and commit template | Windows `~/.config/git`, through a directory link              | Not applicable                            |
+| WSL-only Git overrides                             | [WSL gitconfig](nix/files/git/wsl.gitconfig) as `~/.gitconfig` | Not applicable                            |
+| AWS and Azure                                      | Linux by default, with optional Windows directory links        | Not applicable                            |
+| Docker                                             | Windows Docker Desktop integration                             | Not applicable                            |
 
-Each release pin has a SHA-256 digest.
-Cosign checks the release signature or build attestation against the public Sigstore trust root.
-The verification uses public release data.
 The minimum release age is `minimumReleaseAgeDays` in [the profile](nix/profile.json).
-If an upgrade of a pnpm package, Node.js, uv, or a uv tool fails, activation reports the failure and continues.
-It keeps new releases of uv tools and pnpm global packages out for that time, because the community finds most malicious releases within days.
-The delay covers only the Python and Node ecosystems, because they have the highest risk of malicious releases.
-A switch installs only the missing tools, so it needs no network for the installed ones.
-An upgrade (`HM_UPGRADE=1` during activation) also moves the cargo tools, rustup toolchains, uv, Python, Node, and rtk to their latest versions without a lock.
-Thus two upgrades at different times can install different versions.
-A change to the crate build tools from Nix makes the next switch rebuild all cargo tools.
+An upgrade updates the default Python runtime and the installed uv tools.
+Activation reports uv tool upgrade failures and continues.
+
+Enter a project's development shell with `nix develop`.
+For a one-off command, use `nix shell nixpkgs#<package>`.
+
+## Supply-chain checks
+
+The pull request workflow compares vulnerability findings when `flake.nix`, `flake.lock`, or a file under `nix/` changes.
+The daily scan reports current findings on the default branch and fails for high or critical findings.
+
+## Windows cloud settings
+
+Set `linkWindowsCloudCredentials` to `true` in [the profile](nix/profile.json) to share Windows AWS and Azure directories with WSL.
+When the setting is off, activation removes only links that match the Windows directories it manages.
 
 ## Agent settings
 
@@ -167,9 +153,12 @@ The agent keeps the keys that the managed file does not set.
 | `~/.claude/settings.json` | [Claude Code settings](nix/files/claude/settings.json) | `model`                                                       |
 | `~/.codex/config.toml`    | [Codex config](nix/files/codex/config.toml)            | `[hooks.state]`, `[tui.model_availability_nux]`, `[projects]` |
 
-The first switch copies the Codex config with its comments.
+The first switch copies the Codex config with its comments and adds cloud credential deny rules.
 A later switch rewrites the Codex config only when the merge changes a value.
 That rewrite drops the comments, but the managed file keeps them.
+Activation writes agent settings through private temporary files and gives each settings file mode `0600`.
+The default Codex permission profile denies sandboxed reads of both the Linux and Windows AWS and Azure directories.
+Activation replaces the old Codex sandbox settings with this permission profile.
 Login credentials stay in `~/.claude` and `~/.codex` and never enter the repository.
 
 Do not put credentials in the Nix files.

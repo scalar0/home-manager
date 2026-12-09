@@ -28,7 +28,6 @@
       ll = "ls -alF";
       la = "ls -A";
       l = "ls -CF";
-      sg = "ast-grep";
     };
     # Home Manager adds home.sessionPath after the inherited PATH, and only in login shells.
     # The loop moves each entry of the same list to the front of PATH, in search order.
@@ -63,10 +62,7 @@
   # The one list of PATH entries, in search order.
   home.sessionPath = [
     "${env.home}/.nix-profile/bin"
-    "${env.home}/.cargo/bin"
-    "${env.home}/go/bin"
     env.localBin
-    "${env.pnpmHome}/bin"
   ];
   home.sessionVariables.TMPDIR = env.tmp;
 

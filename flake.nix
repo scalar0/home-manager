@@ -50,12 +50,11 @@
             fi
           done
         '';
-      vendor = import ./nix/vendor.nix { inherit pkgs; };
       home = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         extraSpecialArgs = {
-          inherit account profile vendor;
-          packages = import ./nix/packages.nix { inherit pkgs vendor; };
+          inherit account profile;
+          packages = import ./nix/packages.nix { inherit pkgs; };
         };
         modules = [ ./nix/home.nix ];
       };
@@ -70,7 +69,6 @@
       formatter.${system} = pkgs.nixfmt-tree.override {
         settings = {
           tree-root-file = "flake.nix";
-          excludes = [ "nix/.pin-update.*/**" ];
           formatter = {
             shell = {
               command = lib.getExe pkgs.shfmt;
@@ -149,17 +147,13 @@
                 statix
                 deadnix
                 shellcheck
-                shfmt
               ];
             }
             ''
               cd ${self}
-              scripts=(nix/scripts/*.sh)
               find . -name "*.nix" -exec nixfmt --check {} +
               statix check .
               deadnix --fail .
-              shellcheck "''${scripts[@]}"
-              shfmt --diff --indent 2 "''${scripts[@]}"
               shellcheck --shell bash --severity error ${home.activationPackage}/activate
               touch "$out"
             '';

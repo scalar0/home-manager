@@ -24,10 +24,15 @@
       "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
       "description": "The path of this repository clone, relative to the home directory. Home Manager links ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md to nix/files/agents/AGENTS.md in this clone, so edits land in Git."
     },
+    "linkWindowsCloudCredentials": {
+      "type": "boolean",
+      "default": false,
+      "description": "Link the Windows AWS and Azure settings and credential caches into the Linux home when enabled."
+    },
     "minimumReleaseAgeDays": {
       "type": "integer",
       "minimum": 0,
-      "description": "The minimum age of a package release before activation installs it. It applies to pnpm global packages (minimumReleaseAge) and uv tools (--exclude-newer). Zero turns the delay off."
+      "description": "The minimum release age for uv tool upgrades during activation. Zero turns the delay off."
     }
   }
 }

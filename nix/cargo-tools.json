@@ -1,7 +1,0 @@
-{
-  "$schema": "../schemas/cargo-tools.schema.json",
-  "crates": [
-    "cargo-nextest",
-    "sccache"
-  ]
-}

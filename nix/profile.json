@@ -2,5 +2,6 @@
   "$schema": "../schemas/profile.schema.json",
   "codexRulesRepository": "git@github.com:scalar0/rules.git",
   "repositoryPath": ".config/home-manager",
-  "minimumReleaseAgeDays": 7
+  "minimumReleaseAgeDays": 7,
+  "linkWindowsCloudCredentials": false
 }

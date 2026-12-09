@@ -8,16 +8,14 @@
   ...
 }:
 let
-  env = import ./env.nix { inherit config pkgs lib; };
+  env = import ./env.nix { inherit config; };
 in
 {
   imports = [
     ./modules/shell.nix
     ./modules/git.nix
     ./modules/windows.nix
-    ./modules/rust.nix
     ./modules/python.nix
-    ./modules/node.nix
     ./modules/agents.nix
   ];
   _module.args.env = env;
