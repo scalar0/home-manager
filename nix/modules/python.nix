@@ -20,9 +20,11 @@ in
       if [[ ! -x ${uv} ]]; then
         run env UV_NO_MODIFY_PATH=1 ${env.installScript} sh https://astral.sh/uv/install.sh "${uv}"
       elif ${env.upgrade}; then
-        run env UV_NO_MODIFY_PATH=1 PATH=${env.installerPath} ${uv} self update
-        # --exclude-newer keeps releases newer than the profile age out of the tool upgrades.
-        run ${uv} tool upgrade --all --exclude-newer "${toString profile.minimumReleaseAgeDays} days"
+        run env UV_NO_MODIFY_PATH=1 PATH=${env.installerPath} ${uv} self update ||
+          warnEcho "Skipped the uv upgrade."
+        # uv tries all tools before it reports a failure.
+        run ${uv} tool upgrade --all --exclude-newer "${toString profile.minimumReleaseAgeDays} days" ||
+          warnEcho "One or more uv tool upgrades failed. See the errors above."
       fi
     '';
 

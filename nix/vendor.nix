@@ -8,13 +8,14 @@ pkgs.lib.mapAttrs (
   name: artifact:
   let
     isArchive = pkgs.lib.hasSuffix ".tar.gz" artifact.asset;
+    executable = artifact.archiveExecutable or name;
     install =
       if isArchive then
         ''
-          test -x ${pkgs.lib.escapeShellArg name}
+          test -x ${pkgs.lib.escapeShellArg executable}
           mkdir -p "$out/bin" "$out/libexec/${name}"
           cp -R . "$out/libexec/${name}"
-          ln -s "../libexec/${name}/${name}" "$out/bin/${name}"
+          ln -s ${pkgs.lib.escapeShellArg "../libexec/${name}/${executable}"} "$out/bin/${name}"
         ''
       else
         ''
@@ -23,7 +24,7 @@ pkgs.lib.mapAttrs (
   in
   pkgs.stdenvNoCC.mkDerivation {
     pname = name;
-    version = pkgs.lib.removePrefix "v" artifact.tag;
+    version = pkgs.lib.removePrefix "v" (pkgs.lib.removePrefix "rust-" artifact.tag);
     src = pkgs.fetchurl { inherit (artifact) url sha256; };
     dontUnpack = !isArchive;
     sourceRoot = ".";

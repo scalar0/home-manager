@@ -1,4 +1,6 @@
 # Statix settings for `nix flake check`.
 # Home Manager modules set options one path at a time, for example home.username and home.file.
 # The repeated_keys rule asks to group them, which hides the option paths, so it is off.
-disabled = ["repeated_keys"]
+disabled = [
+  "repeated_keys",
+]

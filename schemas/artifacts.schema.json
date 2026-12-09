@@ -12,7 +12,13 @@
   "additionalProperties": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["repository", "asset", "tag", "url", "sha256"],
+    "required": [
+      "repository",
+      "asset",
+      "tag",
+      "url",
+      "sha256"
+    ],
     "properties": {
       "repository": {
         "type": "string",
@@ -21,7 +27,17 @@
       },
       "asset": {
         "type": "string",
-        "description": "The release asset name. Use an executable or a .tar.gz archive. The archive must contain an executable at its root with the same name as the artifact key."
+        "description": "The name of the release executable or .tar.gz archive."
+      },
+      "archiveExecutable": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$",
+        "description": "The path to the executable from the archive root. The default is the artifact key."
+      },
+      "signatureWorkflow": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$",
+        "description": "The GitHub Actions workflow file that signs the asset with an adjacent .sigstore bundle. If absent, the update uses GitHub build attestations."
       },
       "tag": {
         "type": "string",

@@ -34,6 +34,7 @@ with pkgs;
     ln -s ${bazelisk}/bin/bazelisk "$out/bin/bazel"
   '')
   vendor.aspect
+  vendor.codex
   llvmPackages_latest.clang
   llvmPackages_latest.lld
   llvmPackages_latest.lldb

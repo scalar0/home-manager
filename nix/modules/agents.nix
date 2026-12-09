@@ -5,6 +5,7 @@
   lib,
   profile,
   env,
+  vendor,
   ...
 }:
 let
@@ -21,6 +22,13 @@ in
   home.file = {
     ".claude/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink agentInstructions;
     ".codex/AGENTS.md".source = config.lib.file.mkOutOfStoreSymlink agentInstructions;
+    ".local/share/bash-completion/completions/codex".source =
+      pkgs.runCommand "codex-bash-completion" { }
+        ''
+          export CODEX_HOME="$TMPDIR/codex-home"
+          mkdir -p "$CODEX_HOME"
+          ${vendor.codex}/bin/codex completion bash > "$out"
+        '';
   };
 
   home.activation = {
@@ -75,21 +83,6 @@ in
             warnEcho "Cannot update rtk to $latest. Keeping $installed. Switch again later."
           fi
         fi
-      fi
-    '';
-
-    # The native installer puts the launcher into ~/.local/bin. Codex then updates itself.
-    # CODEX_NON_INTERACTIVE stops the "Start Codex now?" prompt, which would block activation.
-    # Each switch writes the bash completion again, because Codex updates itself between switches.
-    codex = lib.hm.dag.entryAfter [ "writeBoundary" "linkGeneration" ] ''
-      codex=${env.localBin}/codex
-      if [[ ! -x $codex ]]; then
-        run env CODEX_NON_INTERACTIVE=1 ${env.installScript} sh https://chatgpt.com/codex/install.sh "$codex"
-      fi
-      completions=${env.home}/.local/share/bash-completion/completions
-      if [[ -x $codex && ! -v DRY_RUN ]]; then
-        mkdir -p "$completions"
-        "$codex" completion bash >"$completions/codex.tmp" && mv -f "$completions/codex.tmp" "$completions/codex"
       fi
     '';
 

@@ -3,5 +3,11 @@
 # A project overrides it with its own rust-toolchain.toml.
 [toolchain]
 channel = "stable"
+components = [
+  "clippy",
+  "llvm-tools",
+  "rust-src",
+  "rustfmt",
+  "rust-analyzer",
+]
 profile = "default"
-components = ["clippy", "llvm-tools", "rust-src", "rustfmt", "rust-analyzer"]

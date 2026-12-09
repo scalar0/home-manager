@@ -2,18 +2,18 @@
 # https://nexte.st/docs/configuration/reference/
 
 [profile.default]
-fail-fast    = false
-retries      = 2
+fail-fast = false
+retries = 2
 status-level = "none"
 
 [profile.ci]
 failure-output = "final"
 [profile.ci.junit]
-path        = "junit.xml"
+path = "junit.xml"
 report-name = "nextest-ci"
 
 [profile.agent]
 failure-output = "final"
 [profile.agent.junit]
-path        = "junit-agent.xml"
+path = "junit-agent.xml"
 report-name = "nextest-agent"

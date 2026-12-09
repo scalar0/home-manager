@@ -4,7 +4,9 @@
   "description": "Home Manager activation installs or upgrades each tool to its latest version with `cargo install --locked`.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["crates"],
+  "required": [
+    "crates"
+  ],
   "properties": {
     "$schema": {
       "type": "string",
