@@ -1,5 +1,4 @@
 # Executables and archives from GitHub releases.
-# `just update` moves each pin in artifacts.json to the latest release.
 { pkgs }:
 let
   artifacts = removeAttrs (pkgs.lib.importJSON ./artifacts.json) [ "$schema" ];

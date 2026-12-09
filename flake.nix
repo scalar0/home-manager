@@ -37,11 +37,6 @@
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "1password-cli" ];
       };
       inherit (pkgs) lib;
-      gitHooks = [
-        "nix/files/git-hooks/bin/commit-msg"
-        "nix/files/git-hooks/bin/pre-commit"
-        "nix/files/git-hooks/bin/pre-push"
-      ];
       formatStream =
         name: command: options:
         pkgs.writeShellScript "format-${name}" ''
@@ -67,8 +62,11 @@
     in
     {
       homeConfigurations.${account.username} = home;
-      # The locked Home Manager CLI for the first switch. See README.md, step 6.
       packages.${system}.home-manager = home-manager.packages.${system}.default;
+      apps.${system} = import ./nix/apps.nix {
+        inherit pkgs;
+        homeManager = home-manager.packages.${system}.default;
+      };
       formatter.${system} = pkgs.nixfmt-tree.override {
         settings = {
           tree-root-file = "flake.nix";
@@ -81,20 +79,7 @@
                 "--indent"
                 "2"
               ];
-              includes = [ "*.sh" ] ++ gitHooks;
-            };
-            just = {
-              command = pkgs.writeShellScript "format-justfiles" ''
-                set -eu
-                for file; do
-                  ${lib.getExe pkgs.just} --fmt --justfile "$file"
-                done
-              '';
-              includes = [
-                "Justfile"
-                "**/Justfile"
-                "*.just"
-              ];
+              includes = [ "*.sh" ];
             };
             json = {
               command = formatStream "json" (lib.getExe pkgs.jq) [ "." ];
@@ -153,9 +138,8 @@
       };
       checks.${system} = {
         home = home.activationPackage;
-        # Format, lint, and dead-code checks for the Nix files. Lint and format checks for the shell scripts
-        # and the Justfiles. ShellCheck reads the generated activation script at the error level only,
-        # because Home Manager's own part of that script has warnings.
+        # Check the generated activation script for ShellCheck errors.
+        # Home Manager's part of the script also has warnings.
         lint =
           pkgs.runCommand "lint"
             {
@@ -166,21 +150,17 @@
                 deadnix
                 shellcheck
                 shfmt
-                just
               ];
             }
             ''
               cd ${self}
-              scripts=(${lib.escapeShellArgs gitHooks})
+              scripts=(nix/scripts/*.sh)
               find . -name "*.nix" -exec nixfmt --check {} +
               statix check .
               deadnix --fail .
               shellcheck "''${scripts[@]}"
               shfmt --diff --indent 2 "''${scripts[@]}"
               shellcheck --shell bash --severity error ${home.activationPackage}/activate
-              for justfile in Justfile nix/files/git-hooks/Justfile nix/files/git-hooks/dispatcher/Justfile; do
-                just --fmt --check --justfile "$justfile"
-              done
               touch "$out"
             '';
       };

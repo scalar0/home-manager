@@ -37,7 +37,7 @@ jobs:
               id: changes
               run: |
                   files=$(git -C candidate diff --no-renames --name-only HEAD^1 HEAD -- \
-                      flake.nix flake.lock Justfile statix.toml nix/ schemas/ .github/workflows/supply-chain.yml)
+                      flake.nix flake.lock .prettierrc.toml .taplo.toml statix.toml nix/ schemas/ .github/workflows/supply-chain.yml)
                   if [[ -n $files ]]; then
                       echo "flake=true" >> "$GITHUB_OUTPUT"
                   fi

@@ -1,4 +1,4 @@
-# The WSL Git overrides, the merge driver attributes, and the shared Git hooks.
+# The WSL Git overrides and the merge driver attributes.
 { pkgs, ... }:
 {
   home.file = {
@@ -8,10 +8,5 @@
     ".gitattributes".source = pkgs.runCommand "mergiraf-gitattributes" { } ''
       ${pkgs.mergiraf}/bin/mergiraf languages --gitattributes > "$out"
     '';
-    # Not under ~/.config/git, because that directory links to Windows.
-    ".config/git-hooks" = {
-      source = ../files/git-hooks;
-      recursive = true;
-    };
   };
 }

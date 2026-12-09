@@ -8,6 +8,7 @@
   template = ~/.config/git/.gitcommit
 [core]
   autocrlf = input
+  editor = code --wait
 [grep]
   lineNumber = true
   column = true

@@ -7,7 +7,6 @@ platform: Ubuntu 26.04 on WSL2, x86_64
 
 This Nix flake installs my development environment on a new Ubuntu WSL2 instance.
 Home Manager applies the full environment.
-Run `just --list` for the recipes after the first switch.
 
 ## Install
 
@@ -30,10 +29,9 @@ Run `just --list` for the recipes after the first switch.
    Run `nix --version` to check the installation.
 5. Clone this repository with HTTPS into `~/.config/home-manager`, and go into it.
    This path must match `repositoryPath` in [the profile](nix/profile.json).
-6. Apply the configuration with the locked Home Manager:
-   `NIX_CONFIG='experimental-features = nix-command flakes' nix run .#home-manager -- switch -b pre-hm --impure --flake .`
-   The `home-manager` command starts more `nix` commands, and these get the flake features only from `NIX_CONFIG`.
-   After this switch, Home Manager turns on the features in `~/.config/nix/nix.conf`.
+6. Apply the configuration with the locked Home Manager.
+   Run `nix --extra-experimental-features 'nix-command flakes' run .#switch`.
+   After this switch, Home Manager enables the features in `~/.config/nix/nix.conf`.
 7. Open a new shell.
 8. Run `gh auth login`.
 9. Run `claude` and log in.
@@ -42,9 +40,23 @@ Run `just --list` for the recipes after the first switch.
 If the switch stops, fix the reported problem and run it again.
 After the first switch, `home-manager switch -b pre-hm --impure` works from any directory, because `~/.config/home-manager` is the Home Manager default.
 Keep the clone after the installation.
-The agent instruction links point into it, and `just` maintenance recipes run from it.
+The links for the agent instructions point into the clone.
 The first switch compiles all cargo tools, so it takes a long time.
 Nix reads only files that Git tracks, so run `git add` on new files before a switch.
+
+## Maintain the checkout
+
+Run these commands from the checkout.
+
+| Command                         | Action                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `nix fmt`                       | Format the source files.                                                   |
+| `nix flake check`               | Build and check the Home Manager generation.                               |
+| `nix run .#switch`              | Apply the configuration for the current account.                           |
+| `nix run .#switch -- --upgrade` | Apply the configuration and upgrade the tools that activation installs.    |
+| `nix run .#update-artifacts`    | Verify the release downloads and update the artifact pins.                 |
+| `nix run .#update`              | Update the flake inputs and the verified release pins.                     |
+| `nix run .#upgrade`             | Update the pins, apply the configuration, and upgrade the installed tools. |
 
 ## How the parts fit
 
@@ -95,6 +107,12 @@ They name private accounts and hold the emails and signing keys.
 They stay only in the Windows `~/.config/git` directory.
 
 - [Field documentation ](schemas)
+
+### Project Git hooks
+
+Each repository owns its Git hooks.
+To use a tracked hook directory, set `core.hooksPath` in that repository's local Git config.
+A repository can use the [Perl commit-message validator](nix/files/git-hooks/commit-msg/main.pl) in its own hook.
 
 ## Ownership of tools
 

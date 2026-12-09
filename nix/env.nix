@@ -42,7 +42,7 @@ rec {
     fi
   '';
 
-  # A shell test for activation steps. `just upgrade` sets HM_UPGRADE=1.
+  # The switch app sets HM_UPGRADE=1 when it gets --upgrade.
   # Without it, a switch installs only the missing tools and needs no network for the others.
   upgrade = "[[ \${HM_UPGRADE-} == 1 ]]";
 }

@@ -41,7 +41,7 @@ in
     # A switch installs the default toolchain when it is missing, or else adds the missing components.
     # It also makes the toolchain the default.
     # An upgrade updates the default toolchain and every other installed toolchain, for example a project nightly.
-    # Nixpkgs builds rustup without self-update. `just update` moves rustup itself.
+    # Nixpkgs supplies rustup. The flake lock pins its version.
     rustToolchain = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       if ${env.upgrade} || ! ${rustupBin} toolchain list | ${grep} -q '^${toolchain.channel}-'; then
         run ${rustupBin} toolchain install ${toolchain.channel} --no-self-update \

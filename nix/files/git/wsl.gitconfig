@@ -8,10 +8,6 @@
     # Windows OpenSSH reaches the 1Password SSH agent. Use the absolute path, because the
     # Windows PATH can put the Git for Windows ssh.exe first.
     sshCommand = /mnt/c/Windows/System32/OpenSSH/ssh.exe
-    # The VS Code WSL launcher opens the editor in Windows.
-    editor = code --wait
-    # Home Manager installs the hooks and the mergiraf attributes.
-    hooksPath = ~/.config/git-hooks/bin
     attributesFile = ~/.gitattributes
 [gpg "ssh"]
     # The 1Password signer for WSL. Windows uses op-ssh-sign.exe.

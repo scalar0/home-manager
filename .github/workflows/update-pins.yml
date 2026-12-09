@@ -31,7 +31,7 @@ jobs:
             - name: Update release pins and check the flake
               id: pins
               run: |
-                  nix shell --no-update-lock-file --inputs-from . nixpkgs#just --command just update-artifacts
+                  nix run --no-update-lock-file .#update-artifacts
                   if ! git diff --quiet -- nix/artifacts.json; then
                       echo "changed=true" >> "$GITHUB_OUTPUT"
                   fi
@@ -56,4 +56,4 @@ jobs:
                   add-paths: nix/artifacts.json
                   commit-message: 'chore: update release pins'
                   title: 'chore: update release pins'
-                  body: 'GitHub Actions ran `just update-artifacts` to verify the release attestations and check the flake.'
+                  body: 'GitHub Actions verified the release signatures or attestations and checked the flake.'

@@ -10,7 +10,6 @@ with pkgs;
   ast-grep
   cargo-llvm-cov
   cargo-mutants
-  just
   mergiraf
   ripgrep
   taplo
