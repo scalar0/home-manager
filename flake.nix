@@ -16,10 +16,8 @@
     }:
     let
       system = "x86_64-linux";
-      profile = builtins.fromJSON (builtins.readFile ./nix/profile.json);
-      # The account comes from the environment, so one configuration fits any WSL user.
-      # This needs --impure. Pure evaluation, for example `nix flake check`, gets an empty
-      # environment and uses a placeholder account.
+      checkoutPath = ".config/home-manager";
+      # Pure checks use a placeholder account because getEnv returns empty strings.
       account = rec {
         username =
           let
@@ -31,6 +29,7 @@
             dir = builtins.getEnv "HOME";
           in
           if dir == "" then "/home/${username}" else dir;
+        checkout = "${homeDirectory}/${checkoutPath}";
       };
       pkgs = import nixpkgs {
         inherit system;
@@ -53,7 +52,7 @@
       home = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         extraSpecialArgs = {
-          inherit account profile;
+          inherit account;
           packages = import ./nix/packages.nix { inherit pkgs; };
         };
         modules = [ ./nix/home.nix ];
@@ -63,7 +62,7 @@
       homeConfigurations.${account.username} = home;
       packages.${system}.home-manager = home-manager.packages.${system}.default;
       apps.${system} = import ./nix/apps.nix {
-        inherit pkgs;
+        inherit checkoutPath pkgs;
         homeManager = home-manager.packages.${system}.default;
       };
       formatter.${system} = pkgs.nixfmt-tree.override {
@@ -147,6 +146,8 @@
                 statix
                 deadnix
                 shellcheck
+                remarshal
+                jq
               ];
             }
             ''
@@ -155,6 +156,8 @@
               statix check .
               deadnix --fail .
               shellcheck --shell bash --severity error ${home.activationPackage}/activate
+              toml2json nix/files/codex/config.toml >/dev/null
+              jq -se 'length == 1 and (.[0] | type) == "object"' nix/files/claude/settings.json >/dev/null
               touch "$out"
             '';
       };

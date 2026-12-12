@@ -1,4 +1,8 @@
-{ pkgs, homeManager }:
+{
+  checkoutPath,
+  pkgs,
+  homeManager,
+}:
 let
   inherit (pkgs) lib;
   app =
@@ -24,13 +28,7 @@ let
               fi
             ''
             + ''
-              while [[ ! -f flake.nix || ! -f nix/home.nix ]]; do
-                if [[ $PWD == / ]]; then
-                  printf 'Run this command from the Home Manager checkout.\n' >&2
-                  exit 1
-                fi
-                cd ..
-              done
+              checkout="$HOME"/${lib.escapeShellArg checkoutPath}
               export NIX_CONFIG="''${NIX_CONFIG:+$NIX_CONFIG$'\n'}extra-experimental-features = nix-command flakes"
             ''
             + text;
@@ -50,7 +48,7 @@ in
         export HM_UPGRADE=1
         shift
       fi
-      exec home-manager switch -b pre-hm --impure --flake . "$@"
+      exec home-manager switch -b pre-hm --impure --flake "$checkout#$USER" "$@"
     '';
   };
 
@@ -58,7 +56,7 @@ in
     name = "update";
     description = "Update the flake inputs";
     text = ''
-      exec nix flake update
+      exec nix flake update --flake "$checkout"
     '';
   };
 
@@ -66,8 +64,8 @@ in
     name = "upgrade";
     description = "Update the flake inputs, apply Home Manager, and upgrade the installed tools";
     text = ''
-      nix run .#update
-      exec nix run .#switch -- --upgrade
+      nix run "$checkout#update"
+      exec nix run "$checkout#switch" -- --upgrade
     '';
   };
 }

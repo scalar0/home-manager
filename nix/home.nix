@@ -1,4 +1,3 @@
-# The base configuration. Each file in ./modules owns one area of the environment.
 {
   config,
   pkgs,
@@ -14,8 +13,6 @@ in
   imports = [
     ./modules/shell.nix
     ./modules/git.nix
-    ./modules/windows.nix
-    ./modules/python.nix
     ./modules/agents.nix
   ];
   _module.args.env = env;

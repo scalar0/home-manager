@@ -1,114 +1,111 @@
-# Shared instructions and managed settings for Claude Code and Codex.
 {
   config,
   pkgs,
   lib,
-  profile,
+  account,
   env,
   ...
 }:
 let
-  agentInstructions = "${env.home}/${profile.repositoryPath}/nix/files/agents/AGENTS.md";
-  codexTemplate = pkgs.runCommand "codex-config.toml" { } ''
-    ${pkgs.remarshal}/bin/toml2json ${../files/codex/config.toml} >/dev/null
-    cp ${../files/codex/config.toml} "$out"
-  '';
-  writePrivateSettings = pkgs.writeShellScript "write-private-agent-settings" ''
+  checkoutFile = path: "${account.checkout}/${path}";
+  linkFromCheckout = path: config.lib.file.mkOutOfStoreSymlink (checkoutFile path);
+  claude = lib.escapeShellArg "${env.localBin}/claude";
+  codexHome = "${env.home}/.codex";
+  codex = lib.escapeShellArg "${env.localBin}/codex";
+  installerPath = lib.escapeShellArg "${lib.makeBinPath [ pkgs.curl ]}:${env.localBin}:/usr/bin:/bin";
+  installerTmp = lib.escapeShellArg env.tmp;
+  downloadInstaller = url: ''
     set -euo pipefail
-    destination=$1
-    temporary=$(${pkgs.coreutils}/bin/mktemp -- "$destination.XXXXXX")
-    trap '${pkgs.coreutils}/bin/rm -f -- "$temporary"' EXIT
+    export PATH=${installerPath}
+    export TMPDIR=${installerTmp}
 
-    ${pkgs.coreutils}/bin/cat > "$temporary"
-    case "$destination" in
-      *.json) ${pkgs.jq}/bin/jq -se 'length == 1 and (.[0] | type) == "object"' "$temporary" >/dev/null ;;
-      *.toml) ${pkgs.remarshal}/bin/toml2json "$temporary" >/dev/null ;;
-    esac
-    ${pkgs.coreutils}/bin/chmod 600 "$temporary"
-    ${pkgs.coreutils}/bin/mv -fT -- "$temporary" "$destination"
+    installer=$(mktemp)
+    trap 'rm -f -- "$installer"' EXIT
+    curl --proto '=https' --tlsv1.2 -fsSL --output "$installer" ${lib.escapeShellArg url}
+  '';
+  installClaude = pkgs.writeShellScript "install-claude" ''
+    ${downloadInstaller "https://claude.ai/install.sh"}
+    /bin/bash "$installer"
+  '';
+  installCodex = pkgs.writeShellScript "install-codex" ''
+    export CODEX_HOME=${lib.escapeShellArg codexHome}
+    export CODEX_INSTALL_DIR=${lib.escapeShellArg env.localBin}
+    export CODEX_NON_INTERACTIVE=1
+    ${downloadInstaller "https://chatgpt.com/codex/install.sh"}
+    /bin/sh "$installer" --release latest
   '';
 in
 {
-  # Claude Code and Codex share one instruction file.
-  # Writable links into the clone, so edits from either agent land in Git.
   home.file = {
-    ".claude/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink agentInstructions;
-    ".codex/AGENTS.md".source = config.lib.file.mkOutOfStoreSymlink agentInstructions;
-    ".local/share/bash-completion/completions/codex".source =
-      pkgs.runCommand "codex-bash-completion" { }
-        ''
-          export CODEX_HOME="$TMPDIR/codex-home"
-          mkdir -p "$CODEX_HOME"
-          ${pkgs.codex}/bin/codex completion bash > "$out"
-        '';
+    ".claude/CLAUDE.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
+    ".codex/AGENTS.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
+    ".local/share/bash-completion/completions/codex".text = ''
+      if [[ -x ${codex} ]]; then
+        source <(${codex} completion bash)
+      fi
+    '';
   };
 
   home.activation = {
-    # Claude Code writes settings.json itself, for example on /model, so it stays a real file.
-    # The keys in the managed file win. Claude Code keeps the keys that the managed file does not set.
-    claudeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      settings=${lib.escapeShellArg "${env.home}/.claude/settings.json"}
-      run mkdir -p ${lib.escapeShellArg "${env.home}/.claude"}
-      if [[ -f $settings ]]; then
-        merged=$(${pkgs.jq}/bin/jq -se '
-          if length == 2 and all(.[]; type == "object") then .[0] * .[1]
-          else error("Expected two JSON settings objects.")
-          end
-        ' "$settings" ${../files/claude/settings.json})
-      else
-        merged=$(${pkgs.coreutils}/bin/cat ${../files/claude/settings.json})
-      fi
-      if [[ ! -v DRY_RUN ]]; then
-        printf '%s\n' "$merged" | ${writePrivateSettings} "$settings"
+    claudeInstall = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "buildTemporaryDirectory" ] ''
+      if [[ ! -x ${claude} ]]; then
+        run ${installClaude}
+      elif ${env.upgrade}; then
+        run env PATH=${installerPath} TMPDIR=${installerTmp} ${claude} update
       fi
     '';
 
-    # windowsLinks resolves the Windows profile used for both links and deny rules.
-    codexConfig = lib.hm.dag.entryAfter [ "linkGeneration" "windowsLinks" ] ''
-      run mkdir -p ${lib.escapeShellArg "${env.home}/.codex"}
-      if [[ ! -v DRY_RUN ]]; then
-        (
-          settings=${lib.escapeShellArg "${env.home}/.codex/config.toml"}
-          managed=$(
-            ${pkgs.coreutils}/bin/cat ${codexTemplate}
-            printf '\n[permissions.workspace-no-cloud.filesystem]\n'
-            ${pkgs.jq}/bin/jq -nr --arg windows "$windows" --args '
-              $ARGS.positional[] as $dir |
-              ("~/" + $dir), ($windows + "/" + $dir) |
-              @json + " = \"deny\""
-            ' ${lib.escapeShellArgs env.cloudConfigDirs}
-          )
-          settingsText=$managed
-          if [[ -f $settings ]]; then
-            current=$(${pkgs.remarshal}/bin/toml2json "$settings")
-            managedJson=$(${pkgs.remarshal}/bin/toml2json <<<"$managed")
-            merged=$(${pkgs.jq}/bin/jq -S --argjson managed "$managedJson" '
-              del(.sandbox_mode, .sandbox_workspace_write) |
-              . * $managed |
-              .permissions[$managed.default_permissions] = $managed.permissions[$managed.default_permissions]
-            ' <<<"$current")
-            if [[ "$(${pkgs.jq}/bin/jq -S . <<<"$current")" != "$merged" ]]; then
-              settingsText=$(${pkgs.remarshal}/bin/json2toml <<<"$merged")
-            elif [[ $(${pkgs.coreutils}/bin/stat -c '%a' -- "$settings") == 600 && ! -L $settings ]]; then
-              exit 0
-            else
-              settingsText=$(${pkgs.coreutils}/bin/cat "$settings")
-            fi
+    # Install Codex before Home Manager removes the old package from the profile.
+    codexInstall =
+      lib.hm.dag.entryBetween [ "installPackages" "linkGeneration" ] [ "buildTemporaryDirectory" ]
+        ''
+          if ${env.upgrade} || [[ ! -x ${codex} ]]; then
+            run ${installCodex}
           fi
-          printf '%s\n' "$settingsText" | ${writePrivateSettings} "$settings"
-        )
-      fi
+        '';
+
+    # Claude Code follows only the first symlink when it saves settings.
+    agentSettingsLinks = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      linkAgentSettings() {
+        local source=$1 destination=$2
+        if [[ ! -f $source ]]; then
+          errorEcho "Agent settings file $source does not exist."
+          return 1
+        fi
+        if [[ -L $destination && $(readlink -- "$destination") == "$source" ]]; then
+          return
+        fi
+        if [[ -L $destination || -f $destination ]]; then
+          run mv --update=none-fail -T -- "$destination" "$destination.''${HOME_MANAGER_BACKUP_EXT:-pre-hm}"
+        fi
+        run mkdir -p -- "$(dirname -- "$destination")"
+        run ln -sT -- "$source" "$destination"
+      }
+
+      linkAgentSettings ${
+        lib.escapeShellArgs [
+          (checkoutFile "nix/files/claude/settings.json")
+          "${env.home}/.claude/settings.json"
+        ]
+      }
+      linkAgentSettings ${
+        lib.escapeShellArgs [
+          (checkoutFile "nix/files/codex/config.toml")
+          "${codexHome}/config.toml"
+        ]
+      }
+      unset -f linkAgentSettings
     '';
 
     # Git uses the Windows OpenSSH client from the managed gitconfig.
     # A clone failure does not stop activation. Unlock the SSH agent and switch again.
-    codexRules = lib.hm.dag.entryAfter [ "windowsLinks" ] ''
+    codexRules = lib.hm.dag.entryAfter [ "windowsGit" ] ''
       # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
       if [[ ! -d ${env.home}/.codex/rules ]]; then
         run env PATH=/usr/bin:/bin \
           GIT_SSH_COMMAND="/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=15" \
           ${pkgs.coreutils}/bin/timeout 120 \
-          ${pkgs.git}/bin/git clone ${lib.escapeShellArg profile.codexRulesRepository} ${env.home}/.codex/rules \
+          ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${env.home}/.codex/rules \
           || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
       fi
     '';

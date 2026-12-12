@@ -14,7 +14,6 @@ with pkgs;
   _1password-cli
   nix
   jq
-  codex
   rtk
   uv
   (runCommand "bazel" { } ''

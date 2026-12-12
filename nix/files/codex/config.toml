@@ -18,10 +18,10 @@
 model = "gpt-6.2-sol"
 
 # Optional model override for /review. Default: unset (uses current session model).
-review_model = "gpt-6.2-sol"
+# review_model = "gpt-6.2-sol"
 
 # Provider id selected from [model_providers]. Default: "openai".
-model_provider = "openai"
+# model_provider = "openai"
 
 # Default OSS provider for --oss sessions. When unset, Codex prompts. Default: unset.
 # oss_provider = "ollama"
@@ -111,23 +111,15 @@ approvals_reviewer = "auto_review"
 
 # Allow login-shell semantics for shell-based tools when they request `login = true`.
 # Default: true. Set false to force non-login shells and reject explicit login-shell requests.
-allow_login_shell = true
+# allow_login_shell = true
 
 # macOS only. Set in the execution host's $CODEX_HOME/config.toml, then restart Codex.
 # If true, already writable roots under CODEX_HOME can follow symlinks, including
 # targets outside CODEX_HOME or targets that change between commands.
 # allow_symlinked_codex_home = false
 
-# Filesystem/network sandbox policy for tool calls:
-# - read-only (default)
-# - workspace-write
-# - danger-full-access (no sandbox. Extremely risky)
-sandbox_mode = "workspace-write"
-
-# Named permissions profile to apply by default. Built-ins:
-# :read-only | :workspace | :danger-full-access
-# Use a custom name such as "workspace" only when you also define [permissions.workspace].
-# default_permissions = ":workspace"
+# Use the workspace profile with cloud credential deny rules.
+default_permissions = "workspace-no-cloud"
 
 ################################################################################
 # Authentication & Login
@@ -136,7 +128,7 @@ sandbox_mode = "workspace-write"
 cli_auth_credentials_store = "file"
 
 # Base URL for ChatGPT auth flow (not OpenAI API).
-chatgpt_base_url = "https://chatgpt.com/backend-api/"
+# chatgpt_base_url = "https://chatgpt.com/backend-api/"
 
 # Optional base URL override for the built-in OpenAI provider.
 # openai_base_url = "https://us.api.openai.com/v1"
@@ -148,7 +140,7 @@ chatgpt_base_url = "https://chatgpt.com/backend-api/"
 # forced_login_method = "chatgpt"
 
 # Preferred store for MCP OAuth credentials: auto (default) | file | keyring
-mcp_oauth_credentials_store = "auto"
+# mcp_oauth_credentials_store = "auto"
 
 # Shared wait for optional MCP servers before building the initial tool catalog.
 # Default: 1000 ms. Set to 0 to wait for each server's startup_timeout_sec instead.
@@ -176,11 +168,10 @@ mcp_oauth_credentials_store = "auto"
 ################################################################################
 
 # Max bytes from AGENTS.md to embed into first-turn instructions. Default: 32768
-project_doc_max_bytes = 32768
+# project_doc_max_bytes = 32768
 
 # Ordered fallbacks when AGENTS.md is missing at a directory level. Default: []
-project_doc_fallback_filenames = [
-]
+# project_doc_fallback_filenames = []
 
 # Project root marker filenames used when searching parent directories. Default: [".git"]
 # project_root_markers = [".git"]
@@ -190,22 +181,22 @@ project_doc_fallback_filenames = [
 ################################################################################
 
 # URI scheme for clickable citations: vscode (default) | vscode-insiders | windsurf | cursor | none
-file_opener = "vscode"
+# file_opener = "vscode"
 
 ################################################################################
 # UI, Notifications, and Misc
 ################################################################################
 
 # Suppress internal reasoning events from output. Default: false
-hide_agent_reasoning = false
+# hide_agent_reasoning = false
 # Show raw reasoning content when available. Default: false
-show_raw_agent_reasoning = false
+# show_raw_agent_reasoning = false
 
 # Legacy setting. The TUI setting takes precedence.
-disable_paste_burst = false
+# disable_paste_burst = false
 
 # Check for updates on startup. Default: true
-check_for_update_on_startup = true
+# check_for_update_on_startup = true
 
 ################################################################################
 # Web Search
@@ -277,24 +268,21 @@ default_subagent_reasoning_effort = "high"
 # enabled = false
 
 ################################################################################
-# Sandbox settings (tables)
+# Sandbox permission profile
 ################################################################################
 
-# Extra settings used only when sandbox_mode = "workspace-write".
-[sandbox_workspace_write]
+[permissions.workspace-no-cloud]
+extends = ":workspace"
 
-# Additional writable roots beyond the workspace (cwd). Default: []
-writable_roots = [
-  "/tmp/",
-]
+[permissions.workspace-no-cloud.filesystem]
+"~/.aws" = "deny"
+"~/.azure" = "deny"
+# These paths use the Windows profile location in WSL.
+"/mnt/c/Users/me/.aws" = "deny"
+"/mnt/c/Users/me/.azure" = "deny"
 
-# Allow outbound network access inside the sandbox. Default: false
-network_access = false
-
-# Exclude $TMPDIR from writable roots. Default: false
-exclude_tmpdir_env_var = false
-# Exclude /tmp from writable roots. Default: false
-exclude_slash_tmp = false
+[permissions.workspace-no-cloud.network]
+enabled = false
 
 ################################################################################
 # Shell Environment Policy for spawned processes (table)
@@ -303,32 +291,31 @@ exclude_slash_tmp = false
 [shell_environment_policy]
 
 # Legacy list of environment-variable patterns to remove.
-exclude = []
+# exclude = []
 
 # Legacy allowlist of environment-variable patterns.
-include_only = []
+# include_only = []
 
 # inherit: all (default) | core | none
-inherit = "all"
+# inherit = "all"
 
 # Skip automatic filtering for names containing KEY/SECRET/TOKEN. Default: true.
 # Set false to remove those variables before applying explicit filters.
 ignore_default_excludes = false
 
 # Explicit key/value overrides. Include filters can still remove them. Default: {}
-set = {}
+# set = {}
 
 # Experimental: run via user shell profile. Default: false
-experimental_use_profile = false
+# experimental_use_profile = false
 
 # Canonical case-insensitive filters. "include" entries create an allowlist.
 # Excludes apply before explicit set values and the include allowlist.
 # Do not combine filters with legacy exclude or
 # include_only arrays in the same configuration layer.
-# Before you use filters, remove the legacy lists above.
-# [shell_environment_policy.filters]
-# "AWS_*" = "exclude"
-# "AZURE_*" = "exclude"
+[shell_environment_policy.filters]
+"AWS_*" = "exclude"
+"AZURE_*" = "exclude"
 
 ################################################################################
 # Sandboxed networking settings
@@ -406,7 +393,7 @@ experimental_use_profile = false
 [history]
 
 # save-all (default) | none
-persistence = "save-all"
+# persistence = "save-all"
 
 # Maximum bytes for history file. Oldest entries are trimmed when exceeded. Example: 5242880
 # max_bytes = 5242880
@@ -425,6 +412,7 @@ status_line_use_colors = true
 
 # Record the screen reader check.
 screen_reader_detection_done = true
+sidebar_width_percent = 46
 
 # Disable burst-paste detection. Default: false.
 # Overrides the legacy top-level disable_paste_burst setting.
@@ -441,10 +429,10 @@ notifications = false
 # notification_condition = "unfocused"
 
 # Enables welcome/status/spinner animations. Default: true
-animations = true
+# animations = true
 
 # Show onboarding tooltips in the welcome screen. Default: true
-show_tooltips = true
+# show_tooltips = true
 # Generate automatic recaps while the terminal is unfocused. Default: true.
 # /recap remains available when this is false.
 # auto_recap = true
@@ -503,9 +491,10 @@ status_line = [
 # [tui.keymap.chat]
 # interrupt_turn = "f12"
 
-# Internal tooltip state keyed by model slug. Codex owns this table, so this file does not set it.
-# [tui.model_availability_nux]
-# "gpt-6.1-sol" = 1
+# Codex records which model tooltips it has shown.
+[tui.model_availability_nux]
+"gpt-6.1-sol" = 4
+
 # Enable or disable analytics. When unset, the client default applies.
 # Setting this to false disables built-in Statsig metrics. Custom OTLP exporters remain active.
 [analytics]
@@ -845,6 +834,9 @@ enabled = false
 [plugins."google-cloud-developer@google-plugins"]
 enabled = true
 
+[plugins."android-server@me"]
+enabled = true
+
 [plugins."data@me"]
 enabled = true
 
@@ -862,7 +854,7 @@ source = "https://github.com/langfuse/codex-observability-plugin.git"
 source_type = "git"
 
 [marketplaces.mattpocock]
-source = "git@github.com:mattpocock/skills.git"
+source = "https://github.com/mattpocock/skills.git"
 source_type = "git"
 
 [marketplaces.depot-skills]
@@ -961,7 +953,7 @@ source_type = "git"
 
 [projects]
 
-# Mark specific worktrees as trusted or untrusted.
+# Codex records whether each worktree is trusted or untrusted.
 # [projects."/absolute/path/to/project"]
 # trust_level = "trusted" # or "untrusted"
 

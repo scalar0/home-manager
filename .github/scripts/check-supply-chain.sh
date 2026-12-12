@@ -58,7 +58,6 @@ jq -s -f "$policy_dir/new-grype-findings.jq" "$scratch/base.json" "$scratch/cand
 finding_count=$(jq 'length' "$scratch/new.json")
 
 write_report() {
-  local limit=$1
   echo '### Vulnerability analysis'
   echo
   if ((finding_count == 0)); then
@@ -67,30 +66,15 @@ write_report() {
   fi
 
   printf 'Grype found %s in the Home Manager runtime closure (%s).\n' "$finding_kind" "$finding_count"
-  if ((compare)); then
-    echo 'Review the findings before you merge this pull request manually.'
-  fi
   echo
   echo '```text'
   printf 'Severity\tAdvisory\tPackage\tVersion\tSource\n'
-  jq -r --argjson limit "$limit" '.[:$limit][] | [.severity, .id, .package, .version, .url] | @tsv' "$scratch/new.json"
+  jq -r '.[] | [.severity, .id, .package, .version, .url] | @tsv' "$scratch/new.json"
   echo '```'
-  if ((finding_count > limit)); then
-    echo
-    printf 'This report shows the first %s findings. See the scan summary for the full list.\n' "$limit"
-  fi
 }
 
-write_report "$finding_count" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+write_report | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 if ((! compare)) && jq -e 'any(.[]; .severity == "High" or .severity == "Critical")' "$scratch/new.json" >/dev/null; then
   echo 'Review the high or critical vulnerability findings.' >&2
   exit 1
-fi
-if ((compare)) && [[ -n ${GITHUB_OUTPUT:-} ]]; then
-  decision=review
-  if ((finding_count == 0)); then
-    decision=clean
-  fi
-  report=$(write_report 40 | jq -Rs .)
-  printf 'decision=%s\nreport=%s\n' "$decision" "$report" >>"$GITHUB_OUTPUT"
 fi

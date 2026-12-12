@@ -1,4 +1,3 @@
-# Bash, the prompt, the history, and the interactive shell tools.
 {
   config,
   pkgs,
@@ -32,7 +31,6 @@
     # Home Manager adds home.sessionPath after the inherited PATH, and only in login shells.
     # The loop moves each entry of the same list to the front of PATH, in search order.
     # It first removes each copy, so nested shells do not make PATH longer.
-    # HISTTIMEFORMAT records the time of each command and shows it in `history`.
     # The prompt shows the user, host, time, directory, and Git state, then takes input on a new line.
     # Colors: gray user, host, and time, bold bright white directory, cyan Git state.
     # The $ is red when the last command failed. __git_ps1 keeps the exit status for this test.
@@ -59,7 +57,6 @@
     '';
   };
 
-  # The one list of PATH entries, in search order.
   home.sessionPath = [
     "${env.home}/.nix-profile/bin"
     env.localBin

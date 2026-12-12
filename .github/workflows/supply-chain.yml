@@ -17,10 +17,6 @@ jobs:
         if: github.event_name == 'pull_request'
         runs-on: ubuntu-24.04
         timeout-minutes: 45
-        outputs:
-            scan-required: ${{ steps.changes.outputs.scan }}
-            decision: ${{ steps.scan.outputs.decision }}
-            report: ${{ steps.scan.outputs.report }}
         steps:
             - name: Check out the proposed merge
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -40,7 +36,7 @@ jobs:
               id: changes
               run: |
                   files=$(git -C candidate diff --no-renames --name-only HEAD^1 HEAD -- \
-                      flake.nix flake.lock .prettierrc.toml .taplo.toml statix.toml nix/ schemas/ .github/workflows/supply-chain.yml)
+                      flake.nix flake.lock .prettierrc.toml .taplo.toml statix.toml nix/ .github/workflows/supply-chain.yml)
                   if [[ -n $files ]]; then
                       echo "flake=true" >> "$GITHUB_OUTPUT"
                   fi
@@ -59,7 +55,6 @@ jobs:
               run: nix flake check --no-update-lock-file ./candidate
 
             - name: Scan the Home Manager generations
-              id: scan
               if: steps.changes.outputs.scan == 'true'
               run: |
                   nix shell --no-update-lock-file --inputs-from ./base nixpkgs#syft nixpkgs#grype nixpkgs#jq \
@@ -84,76 +79,3 @@ jobs:
               run: |
                   nix shell --no-update-lock-file --inputs-from . nixpkgs#syft nixpkgs#grype nixpkgs#jq \
                       --command bash .github/scripts/check-supply-chain.sh .
-
-    report:
-        needs: supply-chain
-        if: >-
-            !cancelled() &&
-            needs.supply-chain.outputs.scan-required == 'true' &&
-            github.event.pull_request.head.repo.full_name == github.repository
-        runs-on: ubuntu-24.04
-        timeout-minutes: 5
-        permissions:
-            pull-requests: write
-        steps:
-            - name: Post the vulnerability analysis
-              shell: bash
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  PR_NUMBER: ${{ github.event.pull_request.number }}
-                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-                  REPORT: ${{ needs.supply-chain.outputs.report }}
-                  SCAN_STATUS: ${{ needs.supply-chain.result }}
-              run: |
-                  gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
-                      jq -e --arg sha "$HEAD_SHA" '.state == "open" and .head.sha == $sha' >/dev/null
-
-                  comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
-                  marker='<!-- home-manager-vulnerability-analysis -->'
-                  comment_id=$(gh api --paginate --slurp "$comments" |
-                      jq -r --arg marker "$marker" 'first(.[][] | select(
-                        .user.login == "github-actions[bot]" and (.body | startswith($marker))) | .id) // empty')
-                  method=POST
-                  if [[ -n $comment_id ]]; then
-                      method=PATCH
-                      comments="repos/$GITHUB_REPOSITORY/issues/comments/$comment_id"
-                  fi
-
-                  if [[ $SCAN_STATUS == success && -n $REPORT ]]; then
-                      message=$(jq -er 'strings' <<<"$REPORT")
-                  else
-                      message=$'### Vulnerability analysis\n\nThe check could not complete the vulnerability analysis.'
-                  fi
-                  printf '%s\n%s\n\nPR commit %s. [Full scan summary](%s/%s/actions/runs/%s)\n' \
-                      "$marker" "$message" "$HEAD_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" |
-                      jq -Rs '{body: .}' | gh api --method "$method" "$comments" --input - >/dev/null
-
-    merge-clean-pin:
-        needs: [supply-chain, report]
-        if: >-
-            needs.supply-chain.outputs.decision == 'clean' &&
-            needs.supply-chain.outputs.report != '' &&
-            github.actor == github.event.pull_request.user.login &&
-            github.event.pull_request.head.repo.full_name == github.repository &&
-            github.event.pull_request.base.ref == github.event.repository.default_branch &&
-            github.actor == 'dependabot[bot]' &&
-            startsWith(github.event.pull_request.head.ref, 'dependabot/nix/')
-        runs-on: ubuntu-24.04
-        timeout-minutes: 5
-        permissions:
-            contents: write
-            pull-requests: read
-        steps:
-            - name: Check out the base commit
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-              with:
-                  ref: ${{ github.event.pull_request.base.sha }}
-                  persist-credentials: false
-
-            - name: Merge the checked commit
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  PR_NUMBER: ${{ github.event.pull_request.number }}
-                  BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
-                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-              run: bash .github/scripts/merge-checked-pin.sh "$PR_NUMBER" "$BASE_BRANCH" "$HEAD_SHA" flake.lock
