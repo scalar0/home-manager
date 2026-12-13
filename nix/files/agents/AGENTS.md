@@ -1,62 +1,69 @@
-# AGENTS
+# Agent instructions
 
-Apply the requirements below when they match the task.
-If you cannot meet a requirement, limit the deviation and state the reason.
+If a rule conflicts with the requested output format, follow the format.
+Keep exceptions narrow.
+When the format permits, explain each exception briefly.
 
-## Requirements
+## Technical prose
 
-### Technical prose
+For technical prose, including chat replies, follow these [ASD-STE100](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) guidelines.
+For creative work, use the requested voice.
+When reproducing source material, preserve quotes, code, identifiers, paths, and commands exactly.
 
-Use the rules below for technical prose, including technical chat replies.
-Simplified Technical English guidance from [ASD-STE100](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf).
-Use the requested voice for essays, marketing copy, and other creative work.
-Preserve quotes, code, identifiers, paths, and commands as written.
-Use American spelling.
-Use one term for each concept.
-Prefer short words such as "use," "start," and "help."
+Use ASCII and American spelling for original English prose.
+Prefer short words.
+Use one term per concept.
 Use active voice and direct verbs.
-Use articles and write words in full when a contraction is possible.
-Use one instruction per sentence.
-Use up to 20 words per instruction and 25 words per descriptive sentence.
-Use one topic and up to six sentences per paragraph.
+Use articles where needed.
+Expand contractions.
+
+Give one instruction per sentence.
+Limit instructions to 20 words and descriptive sentences to 25 words.
+Limit each paragraph to one topic and six sentences.
 Use periods in place of semicolons.
-Use a numbered list for steps, with one command per step.
-Put each condition before its command.
 
-### Markdown
+Use numbered lists for procedures.
+Limit each step to one command.
+Put conditions before commands.
 
-Use ASCII characters in prose you write.
+## Markdown
+
 Put each prose sentence on its own line.
-Use tables for structured information.
-Link to workspace files when you refer to them.
-Use Mermaid for inline diagrams.
-Put document metadata in YAML frontmatter.
+Use tables for comparisons and mappings.
+Link to workspace files when you mention them.
+Put any document metadata in YAML frontmatter.
 
-### Tests
+## Tests
 
-Test behavior that the project owns, including integration assumptions.
+Test project-owned behavior, including integration assumptions.
 Check observable results against a specification or another independent source.
-Prefer real, fast dependencies.
-Use mocks only where they isolate a behavior that the test must control.
-Test generators with representative outputs.
-When you add or propose a test, state the behavior it protects, the defect it catches, and the gap in coverage.
-If a change affects project behavior and needs no new test, state the reason.
-Run the smallest check that exercises the change through its normal entry point.
+For generators, check representative outputs.
+Prefer fast, real dependencies.
+Mock only what the test must control.
 
-### Architecture
+For each new or proposed test, name the behavior it protects, the defect it catches, and the existing coverage gap.
+If behavior changes without a new test, explain why.
 
-Keep logic, configuration, and data separate when they change for different reasons.
-Use explicit interfaces so that you can test or replace logic independently of its data source.
-Add an abstraction only if it reduces coupling, duplication, or complexity.
-Keep one authoritative source for each rule or value.
+After edits, run the smallest check that exercises the change through its normal entry point.
+Report the result or explain what prevented verification.
+
+## Architecture
+
+Separate logic, configuration, and data when they change for different reasons.
+Use explicit interfaces to test or replace logic independently of its data source.
+Add abstractions only to reduce coupling, duplication, or complexity.
+Keep one authoritative source per rule or value.
 Generate derived artifacts from that source.
 
-### Schemas
+## Schemas
 
-Use the schema that matches the consumer and its version.
-Use catalogs such as [SchemaStore](https://www.schemastore.org/) and [Lintel](https://catalog.lintel.tools/) to find a matching schema.
-When you introduce a shared data format the project owns, define a [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12/) schema.
-Document fields in the schema.
-For TOML, YAML, and CSV, name the validation tool.
-Document how the tool maps file contents to the data that the schema validates.
-Add a `schema_version` field only when the project requires one.
+For external formats, use a schema that matches the consumer version.
+Check the project's schema reference first.
+If it is missing or incompatible, check the consumer's documentation, [SchemaStore](https://www.schemastore.org/), or [Lintel](https://catalog.lintel.tools/).
+
+For new shared formats the project owns, define a [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12/) schema.
+Document each field in the schema.
+Add `schema_version` only when the project requires it.
+
+For TOML, YAML, and CSV, name the validator.
+Describe how it maps file contents to the data the schema validates.

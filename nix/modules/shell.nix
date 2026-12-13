@@ -34,7 +34,7 @@
     # The prompt shows the user, host, time, directory, and Git state, then takes input on a new line.
     # Colors: gray user, host, and time, bold bright white directory, cyan Git state.
     # The $ is red when the last command failed. __git_ps1 keeps the exit status for this test.
-    # Git marks: * unstaged, + staged, % untracked. The terminal title comes from the original Ubuntu shell files.
+    # Git marks untracked files with %. The terminal title comes from the original Ubuntu shell files.
     initExtra = ''
       for entry in ${lib.escapeShellArgs (lib.reverseList config.home.sessionPath)}; do
         PATH=":$PATH:"
@@ -48,7 +48,6 @@
       export PATH
       HISTTIMEFORMAT='%F %T '
       source ${pkgs.git}/share/bash-completion/completions/git-prompt.sh
-      GIT_PS1_SHOWDIRTYSTATE=1
       GIT_PS1_SHOWUNTRACKEDFILES=1
       PS1='\[\e[90m\] \u@\h \t\[\e[0m\] \[\e[1;97m\]\w\[\e[0m\]\[\e[36m\]$(__git_ps1 " (%s)")\[\e[0m\]\n\[\e[$(($? ? 31 : 0))m\]\$\[\e[0m\] '
       case "$TERM" in
