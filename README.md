@@ -47,13 +47,13 @@ Nix reads only files that Git tracks, so run `git add` on new files before a swi
 
 Run these commands from the checkout.
 
-| Command                         | Action                                                                             |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| `nix fmt`                       | Format the source files.                                                           |
-| `nix flake check`               | Build and check the Home Manager generation.                                       |
-| `nix run .#switch`              | Apply the configuration for the current account.                                   |
-| `nix run .#switch -- --upgrade` | Apply the configuration and upgrade Claude Code and Codex.                        |
-| `nix run .#update`              | Update the flake inputs.                                                           |
+| Command                         | Action                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `nix fmt`                       | Format the source files.                                                             |
+| `nix flake check`               | Build and check the Home Manager generation.                                         |
+| `nix run .#switch`              | Apply the configuration for the current account.                                     |
+| `nix run .#switch -- --upgrade` | Apply the configuration and upgrade Claude Code and Codex.                           |
+| `nix run .#update`              | Update the flake inputs.                                                             |
 | `nix run .#upgrade`             | Update the flake inputs, apply the configuration, and upgrade Claude Code and Codex. |
 
 ## How the parts fit
@@ -108,18 +108,18 @@ A repository can use the [Perl commit-message validator](nix/files/git/commit-ms
 
 ## Ownership of tools
 
-| Tool area                                          | Owner                                                          | Version policy                            |
-| -------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------- |
-| Host command-line tools                            | [Home Manager package list](nix/packages.nix)                  | Nixpkgs lock                              |
-| Tools for this checkout                            | [Flake apps, checks, and formatter](flake.nix)                 | Nixpkgs lock                              |
-| Project build tools, runtimes, and linters         | Each project's flake and toolchain configuration               | Project choice                            |
-| Claude Code                                        | Anthropic native installer and `claude update`                 | Claude Code release channel               |
-| Codex                                              | OpenAI standalone installer during activation                  | Latest stable Codex                       |
-| Python runtimes and tools                          | Each project's configuration                                   | Project choice                            |
-| Shared Git config, identities, and commit template | Windows `~/.config/git`, through a directory link              | Not applicable                            |
-| WSL-only Git overrides                             | [WSL gitconfig](nix/files/git/wsl.gitconfig) as `~/.gitconfig` | Not applicable                            |
-| AWS and Azure                                      | WSL keeps its own settings and credentials                     | Not applicable                            |
-| Docker                                             | Windows Docker Desktop integration                             | Not applicable                            |
+| Tool area                                          | Owner                                                          | Version policy              |
+| -------------------------------------------------- | -------------------------------------------------------------- | --------------------------- |
+| Host command-line tools                            | [Home Manager package list](nix/packages.nix)                  | Nixpkgs lock                |
+| Tools for this checkout                            | [Flake apps, checks, and formatter](flake.nix)                 | Nixpkgs lock                |
+| Project build tools, runtimes, and linters         | Each project's flake and toolchain configuration               | Project choice              |
+| Claude Code                                        | Anthropic native installer and `claude update`                 | Claude Code release channel |
+| Codex                                              | OpenAI standalone installer during activation                  | Latest stable Codex         |
+| Python runtimes and tools                          | Each project's configuration                                   | Project choice              |
+| Shared Git config, identities, and commit template | Windows `~/.config/git`, through a directory link              | Not applicable              |
+| WSL-only Git overrides                             | [WSL gitconfig](nix/files/git/wsl.gitconfig) as `~/.gitconfig` | Not applicable              |
+| AWS and Azure                                      | WSL keeps its own settings and credentials                     | Not applicable              |
+| Docker                                             | Windows Docker Desktop integration                             | Not applicable              |
 
 Home Manager runs the Claude Code installer when `~/.local/bin/claude` is missing.
 An upgrade runs `claude update` on an existing installation. [Anthropic installation guide](https://code.claude.com/docs/en/setup)
@@ -128,6 +128,22 @@ Bash loads completions from this executable when you first use Codex completion 
 
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
+
+## SSH server
+
+Ubuntu supplies the SSH server as a system service.
+Home Manager links `~/.ssh/sshd_config` to the [server settings](nix/files/sshd_config), which set port 2222 and permit only public keys.
+Run these steps once, after a switch.
+
+1. Run `sudo apt install openssh-server`.
+2. Run `sudo ln -s "$HOME/.ssh/sshd_config" /etc/ssh/sshd_config.d/10-home-manager.conf`.
+3. Run `sudo sshd -t` to check the configuration.
+4. Run `sudo systemctl daemon-reload`.
+5. Run `sudo systemctl enable ssh.socket`.
+6. Run `sudo systemctl restart ssh.socket`.
+
+Add your public keys to `~/.ssh/authorized_keys`, which Home Manager does not manage.
+After a change to the server settings, do the switch, then do steps 3, 4, and 6 again.
 
 ## Supply-chain checks
 
@@ -145,8 +161,8 @@ Home Manager links `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` to that file i
 Activation links both settings files directly to their writable checkout files.
 Local edits and CLI migrations appear in the Git diff.
 
-| Agent file                | Checkout file                                         |
-| ------------------------- | ----------------------------------------------------- |
+| Agent file                | Checkout file                                          |
+| ------------------------- | ------------------------------------------------------ |
 | `~/.claude/settings.json` | [Claude Code settings](nix/files/claude/settings.json) |
 | `~/.codex/config.toml`    | [Codex config](nix/files/codex/config.toml)            |
 

@@ -42,6 +42,7 @@ in
   home.file = {
     ".ripgreprc".source = ./files/ripgreprc;
     ".tmux.conf".source = ./files/tmux.conf;
+    ".ssh/sshd_config".source = ./files/sshd_config;
     # bash-completion loads user completions from this directory.
     # The xan package does not ship its completion, so the build generates it.
     ".local/share/bash-completion/completions/xan".source = pkgs.runCommand "xan-bash-completion" { } ''
