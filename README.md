@@ -102,6 +102,22 @@ Home Manager runs the Codex installer when `~/.local/bin/codex` is missing or wh
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
 
+## SSH server
+
+Ubuntu supplies the SSH server as a system service.
+Home Manager links `~/.ssh/sshd_config` to the [server settings](nix/files/sshd_config), which set port 2222 and permit only public keys.
+Run these steps once, after a switch.
+
+1. Run `sudo apt install openssh-server`.
+2. Run `sudo ln -s "$HOME/.ssh/sshd_config" /etc/ssh/sshd_config.d/10-home-manager.conf`.
+3. Run `sudo sshd -t` to check the configuration.
+4. Run `sudo systemctl daemon-reload`.
+5. Run `sudo systemctl enable ssh.socket`.
+6. Run `sudo systemctl restart ssh.socket`.
+
+Add your public keys to `~/.ssh/authorized_keys`, which Home Manager does not manage.
+After a change to the server settings, do the switch, then do steps 3, 4, and 6 again.
+
 ## Supply-chain checks
 
 The scanner catalogs Nix packages in the Home Manager generation.

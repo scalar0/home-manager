@@ -1,0 +1,6 @@
+# The system sshd reads this file through a link in /etc/ssh/sshd_config.d.
+# Windows can use port 22, and mirrored networking shares the ports with WSL.
+Port 2222
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
