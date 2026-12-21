@@ -27,8 +27,6 @@ in
     "nix-command"
     "flakes"
   ];
-  # A systemd user timer deletes the profile generations older than 30 days, Home Manager
-  # generations included. Then it deletes the store paths that nothing uses.
   # A persistent timer runs a missed collection when the WSL instance starts again.
   nix.gc = {
     automatic = true;
@@ -42,12 +40,13 @@ in
   home.file = {
     ".ripgreprc".source = ./files/ripgreprc;
     ".tmux.conf".source = ./files/tmux.conf;
-    # bash-completion loads user completions from this directory.
     # The xan package does not ship its completion, so the build generates it.
     ".local/share/bash-completion/completions/xan".source = pkgs.runCommand "xan-bash-completion" { } ''
       ${pkgs.xan}/bin/xan completions bash > "$out"
     '';
   };
+
+  systemd.user.tmpfiles.rules = [ "d ${env.tmp} 0700 - - 7d" ];
 
   home.activation.buildTemporaryDirectory = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run mkdir -p ${env.tmp}

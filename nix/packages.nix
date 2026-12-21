@@ -12,6 +12,7 @@ with pkgs;
   git-lfs
   gh
   _1password-cli
+  launchers.onePasswordMcp
   nix
   jq
   rtk

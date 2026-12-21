@@ -15,16 +15,13 @@
   };
 
   home.activation.windowsGit = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    source ${../files/ensure-link.sh}
     target=/mnt/c/Users/me/.config/git
-    link=${lib.escapeShellArg "${env.home}/.config/git"}
-    if [[ ! -d $target ]]; then
+    if [[ -d $target ]]; then
+      ensureLink "$target" ${lib.escapeShellArg "${env.home}/.config/git"}
+    else
       warnEcho "Skipped the Git config link. The Windows directory $target does not exist."
-    elif [[ ! -L $link || $(readlink -- "$link") != "$target" ]]; then
-      if [[ -d $link && ! -L $link ]]; then
-        run rmdir -- "$link"
-      fi
-      run mkdir -p -- "$(dirname -- "$link")"
-      run ln -sT -- "$target" "$link"
     fi
+    unset -f ensureLink
   '';
 }

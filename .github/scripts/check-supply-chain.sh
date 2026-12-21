@@ -34,7 +34,10 @@ scan_generation() {
   fi
   remove_store
 
-  grype "sbom:$scratch/sbom.json" -o json >"$report"
+  grype "sbom:$scratch/sbom.json" -o json >"$scratch/grype.json"
+  nix derivation show --no-update-lock-file --recursive "$checkout#checks.x86_64-linux.home" >"$scratch/derivations.json"
+  jq --slurpfile derivations "$scratch/derivations.json" -f "$policy_dir/split-patched-findings.jq" \
+    "$scratch/grype.json" >"$report"
 }
 
 cd "$scratch"
@@ -57,6 +60,26 @@ scan_generation "$candidate" "$scratch/candidate.json"
 jq -s -f "$policy_dir/new-grype-findings.jq" "$scratch/base.json" "$scratch/candidate.json" >"$scratch/new.json"
 finding_count=$(jq 'length' "$scratch/new.json")
 
+write_table() {
+  echo '```text'
+  printf 'Severity\tAdvisory\tPackage\tVersion\tSource\n'
+  jq -r '.[] | [.severity, .id, .package, .version, .url] | @tsv' "$1"
+  echo '```'
+}
+
+write_patched_report() {
+  jq '{matches: .patched}' "$scratch/candidate.json" |
+    jq -s -f "$policy_dir/new-grype-findings.jq" <(echo '{"matches":[]}') - >"$scratch/patched.json"
+  if jq -e 'length > 0' "$scratch/patched.json" >/dev/null; then
+    echo
+    echo '### Findings with a Nixpkgs patch'
+    echo
+    echo 'A patch in the derivation names each advisory. These findings do not fail the scan.'
+    echo
+    write_table "$scratch/patched.json"
+  fi
+}
+
 write_report() {
   echo '### Vulnerability analysis'
   echo
@@ -67,13 +90,13 @@ write_report() {
 
   printf 'Grype found %s in the Home Manager runtime closure (%s).\n' "$finding_kind" "$finding_count"
   echo
-  echo '```text'
-  printf 'Severity\tAdvisory\tPackage\tVersion\tSource\n'
-  jq -r '.[] | [.severity, .id, .package, .version, .url] | @tsv' "$scratch/new.json"
-  echo '```'
+  write_table "$scratch/new.json"
 }
 
-write_report | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+{
+  write_report
+  write_patched_report
+} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 if ((! compare)) && jq -e 'any(.[]; .severity == "High" or .severity == "Critical")' "$scratch/new.json" >/dev/null; then
   echo 'Review the high or critical vulnerability findings.' >&2
   exit 1

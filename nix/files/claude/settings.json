@@ -1,5 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "opus",
   "hooks": {
     "PreToolUse": [
       {
@@ -14,13 +15,18 @@
     ]
   },
   "enabledPlugins": {
-    "mattpocock-skills@mattpocock": true
+    "mattpocock-skills@mattpocock": true,
+    "langfuse-observability@langfuse-observability": true,
+    "data@me": true,
+    "dev@me": true,
+    "meta@me": true,
+    "rust@me": true
   },
   "extraKnownMarketplaces": {
     "mattpocock": {
       "source": {
-        "source": "git",
-        "url": "git@github.com:mattpocock/skills.git"
+        "source": "github",
+        "repo": "mattpocock/skills"
       },
       "autoUpdate": true
     },
@@ -30,6 +36,24 @@
         "url": "git@github.com:scalar0/plugins.git"
       },
       "autoUpdate": true
+    },
+    "langfuse-observability": {
+      "source": {
+        "source": "github",
+        "repo": "langfuse/Claude-Observability-Plugin"
+      }
+    }
+  },
+  "pluginConfigs": {
+    "langfuse-observability@langfuse-observability": {
+      "options": {
+        "LANGFUSE_PUBLIC_KEY": "pk-lf-3941c05c-1939-461c-aa13-e6a2f6420be1",
+        "LANGFUSE_BASE_URL": "https://cloud.langfuse.com",
+        "CC_LANGFUSE_DEBUG": false,
+        "CC_LANGFUSE_SKILL_TAGS": true,
+        "CC_LANGFUSE_CAPTURE_SKILL_CONTENT": false,
+        "CC_LANGFUSE_CAPTURE_IMAGES": true
+      }
     }
   },
   "theme": "auto"

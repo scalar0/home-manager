@@ -46,20 +46,13 @@ in
 
     # Claude Code follows only the first symlink when it saves settings.
     agentSettingsLinks = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      source ${../files/ensure-link.sh}
       linkAgentSettings() {
-        local source=$1 destination=$2
-        if [[ ! -f $source ]]; then
-          errorEcho "Agent settings file $source does not exist."
+        if [[ ! -f $1 ]]; then
+          errorEcho "Agent settings file $1 does not exist."
           return 1
         fi
-        if [[ -L $destination && $(readlink -- "$destination") == "$source" ]]; then
-          return
-        fi
-        if [[ -L $destination || -f $destination ]]; then
-          run mv --update=none-fail -T -- "$destination" "$destination.''${HOME_MANAGER_BACKUP_EXT:-pre-hm}"
-        fi
-        run mkdir -p -- "$(dirname -- "$destination")"
-        run ln -sT -- "$source" "$destination"
+        ensureLink "$1" "$2"
       }
 
       linkAgentSettings ${
@@ -74,11 +67,9 @@ in
           "${env.codexHome}/config.toml"
         ]
       }
-      unset -f linkAgentSettings
+      unset -f linkAgentSettings ensureLink
     '';
 
-    # Git uses the Windows OpenSSH client from the managed gitconfig.
-    # A clone failure does not stop activation. Unlock the SSH agent and switch again.
     codexRules = lib.hm.dag.entryAfter [ "windowsGit" ] ''
       # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
       if [[ ! -d ${env.codexHome}/rules ]]; then

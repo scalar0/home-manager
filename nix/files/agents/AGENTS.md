@@ -3,6 +3,7 @@
 If a rule conflicts with the requested output format, follow the format.
 Keep exceptions narrow.
 When the format permits, explain each exception briefly.
+When relevant, ask questions using the UI.
 
 ## Technical prose
 

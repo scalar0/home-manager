@@ -9,6 +9,9 @@ let
   aspectLauncherVersion = "2026.47.12";
 in
 {
+  onePasswordMcp = pkgs.writeShellScriptBin "1password-mcp" ''
+    exec 1password-mcp.exe "$@"
+  '';
   bazel = runCommand "bazel" { } ''
     mkdir -p "$out/bin"
     ln -s ${lib.getExe bazelisk} "$out/bin/bazel"

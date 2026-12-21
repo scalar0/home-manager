@@ -55,6 +55,7 @@
       checks.${system} = import ./nix/checks.nix {
         inherit pkgs;
         inherit (home) activationPackage;
+        inherit (account) homeDirectory;
         src = self;
       };
     };

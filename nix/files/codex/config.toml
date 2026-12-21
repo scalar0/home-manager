@@ -59,7 +59,7 @@ service_tier = "default"
 ################################################################################
 
 # Reasoning effort advertised by the selected model. Supported levels vary by model and client.
-model_reasoning_effort = "xhigh"
+model_reasoning_effort = "high"
 
 # Optional reasoning effort override for Plan mode. Use a level supported by the selected model.
 plan_mode_reasoning_effort = "max"
@@ -849,16 +849,19 @@ enabled = true
 [plugins."rust@me"]
 enabled = true
 
+[plugins."1password@1password"]
+enabled = true
+
 [marketplaces.codex-observability-plugin]
-source = "https://github.com/langfuse/codex-observability-plugin.git"
+source = "git@github.com:langfuse/codex-observability-plugin.git"
 source_type = "git"
 
 [marketplaces.mattpocock]
-source = "https://github.com/mattpocock/skills.git"
+source = "git@github.com:mattpocock/skills.git"
 source_type = "git"
 
 [marketplaces.depot-skills]
-source = "https://github.com/depot/skills.git"
+source = "git@github.com:depot/skills.git"
 source_type = "git"
 
 [marketplaces.me]
@@ -866,7 +869,11 @@ source = "git@github.com:scalar0/skills.git"
 source_type = "git"
 
 [marketplaces.google-plugins]
-source = "https://github.com/google/skills.git"
+source = "git@github.com:google/skills.git"
+source_type = "git"
+
+[marketplaces.1password]
+source = "git@github.com:1Password/1password-claude-plugin.git"
 source_type = "git"
 
 # Optional per-app controls.
