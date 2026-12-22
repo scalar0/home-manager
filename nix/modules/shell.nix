@@ -21,8 +21,8 @@
       "globstar"
     ];
     shellAliases = {
-      ls = "ls --color=auto";
-      grep = "grep --color=auto";
+      ls = "${pkgs.coreutils}/bin/ls --color=auto";
+      grep = "${pkgs.gnugrep}/bin/grep --color=auto";
       ll = "ls -alF";
       la = "ls -A";
       l = "ls -CF";
@@ -58,7 +58,6 @@
     "${env.home}/.nix-profile/bin"
     env.localBin
   ];
-  home.sessionVariables.TMPDIR = env.tmp;
 
   programs.dircolors.enable = true;
   programs.lesspipe.enable = true;

@@ -2,10 +2,56 @@
   pkgs,
   src,
   activationPackage,
+  nativeHome,
+  headlessHomes,
+  apps,
   homeDirectory,
 }:
 {
   home = activationPackage;
+  install = pkgs.runCommand "install" { } ''
+    bash ${./tests/install.sh} ${src}
+    touch "$out"
+  '';
+  lifecycle = pkgs.runCommand "lifecycle" { } ''
+    bash ${./tests/lifecycle.sh} ${apps.switch.program} ${apps.update.program} ${apps.upgrade.program} ${pkgs.stdenv.hostPlatform.system}
+    touch "$out"
+  '';
+  # Both profiles can build successfully even when Windows links leak into native homes.
+  profiles = pkgs.runCommand "profiles" { } (
+    ''
+      native=${nativeHome}/home-files
+      # Check the effective settings with Git, including quoting of the macOS socket.
+      readGit() { ${pkgs.git}/bin/git config --file "$native/.config/git/config" "$1"; }
+      test "$(readGit gpg.format)" = ssh
+      test "$(readGit commit.gpgsign)" = true
+      test "$(readGit include.path)" = '~/.config/git/identities.gitconfig'
+      if [[ ${pkgs.stdenv.hostPlatform.system} == aarch64-darwin ]]; then
+        socket='~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock'
+        test "$(readGit gpg.ssh.program)" = /Applications/1Password.app/Contents/MacOS/op-ssh-sign
+      else
+        socket='~/.1password/agent.sock'
+        test "$(readGit gpg.ssh.program)" = /opt/1Password/op-ssh-sign
+      fi
+      test "$(readGit core.sshCommand)" = "${pkgs.openssh}/bin/ssh -o 'IdentityAgent=\"$socket\"'"
+      grep -Fq "$socket" ${nativeHome}/activate
+      cmp ${./files/git/.gitcommit} "$native/.config/git/.gitcommit"
+      test ! -e "$native/.gitconfig"
+      test ! -e "$native/.ssh/sshd_config"
+      if grep -Eq '/mnt/c/|wsl-rootfs' ${nativeHome}/activate; then exit 1; fi
+    ''
+    + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+      wsl=${activationPackage}/home-files
+      cmp ${./files/git/wsl.gitconfig} "$wsl/.gitconfig"
+      test "$(${pkgs.git}/bin/git config --file "$wsl/.gitconfig" gpg.ssh.program)" = op-ssh-sign-wsl.exe
+      cmp ${./files/sshd_config} "$wsl/.ssh/sshd_config"
+      test ! -e "$wsl/.config/git/config"
+      grep -q '/mnt/c/Windows/System32/OpenSSH/ssh.exe' ${activationPackage}/activate
+    ''
+    + ''
+      touch "$out"
+    ''
+  );
   # Home Manager's part of the activation script has ShellCheck warnings, so only errors fail.
   lint =
     pkgs.runCommand "lint"
@@ -24,6 +70,7 @@
         cd ${src}
         find . -name "*.nix" -exec nixfmt --check {} +
         statix check .
+        shellcheck install.sh nix/tests/install.sh nix/tests/lifecycle.sh
         deadnix --fail .
         shellcheck --shell bash --severity error ${activationPackage}/activate
         toml2json nix/files/codex/config.toml >/dev/null
@@ -45,3 +92,24 @@
         touch "$out"
       '';
 }
+// pkgs.lib.mapAttrs (
+  name: generation:
+  pkgs.runCommand name { } ''
+    files=${generation}/home-files
+    test "$(cat "$files/.config/home-manager-profile")" = "${name}"
+    test -x ${generation}/home-path/bin/op
+    test -x ${generation}/home-path/bin/ssh
+    test ! -e ${generation}/home-path/bin/1password-mcp
+    test ! -e "$files/.gitconfig"
+    gitConfig="$files/.config/git/config"
+    test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = '~/.config/git/identities.gitconfig'
+    ${pkgs.git}/bin/git --no-pager config --file "$gitConfig" --list --name-only > keys
+    if grep -Eq '^(core\.(sshcommand|editor)|commit\.gpgsign|gpg\.ssh\.program|diff\.(tool|guitool))$' keys; then
+      exit 1
+    fi
+    ${pkgs.remarshal}/bin/toml2json "$files/.codex/config.toml" > codex.json
+    ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false' codex.json
+    if grep -Eq 'IdentityAgent|/mnt/c/|op-ssh-sign' ${generation}/activate; then exit 1; fi
+    touch "$out"
+  ''
+) headlessHomes
