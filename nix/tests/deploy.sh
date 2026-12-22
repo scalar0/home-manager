@@ -42,6 +42,15 @@ case $1 in
 esac
 STUB
 chmod +x nix uname
+printf '#!%s\n' "$(command -v bash)" >./git
+cat >>./git <<'STUB'
+set -eu
+[[ $* == "clone --branch ${HM_BRANCH:-master} https://github.com/scalar0/home-manager.git $EXPECTED_CHECKOUT" ]]
+echo clone >>"$LOG"
+mkdir -p "$5/nix"
+touch "$5/flake.nix" "$5/nix/home.nix" "$5/deploy.sh"
+STUB
+chmod +x git
 
 expect() {
   local expected=$1
@@ -111,15 +120,6 @@ KERNEL=6.14.0
 script=$work/download.sh
 cp "$checkout/deploy.sh" "$script"
 export EXPECTED_CHECKOUT="$HOME/.config/home-manager"
-printf '#!%s\n' "$(command -v bash)" >./git
-cat >>./git <<'STUB'
-set -eu
-[[ $* == "clone --branch ${HM_BRANCH:-master} https://github.com/scalar0/home-manager.git $EXPECTED_CHECKOUT" ]]
-echo clone >>"$LOG"
-mkdir -p "$5/nix"
-touch "$5/flake.nix" "$5/nix/home.nix" "$5/deploy.sh"
-STUB
-chmod +x git
 expect "clone
 0 $switch$SYSTEM"
 expect "0 $switch$SYSTEM"
