@@ -10,24 +10,31 @@ Each project supplies its development tools through its flake.
 
 ## Install
 
-Use a regular account with Bash, Git, curl and tar with xz support.
-The official Nix installer needs sudo access for a new daemon installation.
-Use systemd on Linux.
-On WSL2, enable systemd in `/etc/wsl.conf` and restart the instance first.
-On Apple Silicon, use a native terminal.
-The configuration manages Bash and leaves your login shell unchanged.
-
-If you have the checkout, run `./deploy.sh` from its root.
-Otherwise, download and review the script before you run it.
+Run this command as your regular user in a native terminal.
+It downloads and runs [deploy.sh](deploy.sh).
+Review the script before running it.
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL -o deploy.sh https://raw.githubusercontent.com/scalar0/home-manager/master/deploy.sh
-bash deploy.sh
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/deploy.sh | bash
 ```
 
-The downloaded script clones this repository over HTTPS into `~/.config/home-manager` if it is missing.
-It reuses an existing checkout without pulling changes.
-It runs the [official Nix installer](https://nixos.org/nix/install) with `--daemon --yes` only if it cannot find Nix.
+Start with curl and the standard system tools, including Bash and tar.
+You do not need Git, Nix or a checkout.
+Use systemd on Linux.
+On WSL2, enable systemd in `/etc/wsl.conf` and restart the instance first.
+
+1. If Nix is missing, the script runs the [official installer](https://nixos.org/nix/install) with `--daemon --yes`.
+   This requires sudo.
+   On Linux, the script installs missing xz tools through APT or DNF.
+   Other Linux distributions must supply xz.
+2. If Git is missing, Nix supplies Git from the locked Nixpkgs.
+   This also avoids the Apple developer tools prompt on macOS.
+3. The script clones this repository over HTTPS into `~/.config/home-manager` if it is missing.
+   It reuses an existing checkout without pulling changes.
+4. Home Manager applies the detected profile and configures Bash.
+   Your login shell stays the same.
+
+If you already have the checkout, run `./deploy.sh` from its root.
 Home Manager backs up conflicting files with the suffix `.pre-hm`.
 Keep the checkout because the agent settings link to its files.
 
@@ -98,11 +105,11 @@ The `op` CLI alone cannot provide the agent or signer.
 Set `user.signingKey` to the **public** SSH key from 1Password in your private identity file.
 Keep the private key in 1Password.
 
-| Host | Git SSH agent | Git signing program |
-| --- | --- | --- |
-| Linux | `~/.1password/agent.sock` | `/opt/1Password/op-ssh-sign` |
+| Host  | Git SSH agent                                                      | Git signing program                                      |
+| ----- | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| Linux | `~/.1password/agent.sock`                                          | `/opt/1Password/op-ssh-sign`                             |
 | macOS | `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock` | `/Applications/1Password.app/Contents/MacOS/op-ssh-sign` |
-| WSL2 | Windows OpenSSH and the Windows 1Password agent | `op-ssh-sign-wsl.exe` on PATH |
+| WSL2  | Windows OpenSSH and the Windows 1Password agent                    | `op-ssh-sign-wsl.exe` on PATH                            |
 
 On native hosts, Git uses OpenSSH's `IdentityAgent` option.
 Other SSH clients keep their existing settings.

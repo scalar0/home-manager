@@ -6,6 +6,7 @@ set -euo pipefail
 checkout=$(cd "$1" && pwd -P)
 work=$(mktemp -d)
 export HOME="$work/home"
+unset HM_BRANCH
 cd "$work"
 export PATH="$work:$PATH" LOG="$work/log" EXPECTED_CHECKOUT="$checkout"
 export NIX_CONFIG='warn-dirty = false'
@@ -21,14 +22,19 @@ STUB
 printf '#!%s\n' "$(command -v bash)" >nix
 cat >>nix <<'STUB'
 set -eu
-[[ $PWD == "$EXPECTED_CHECKOUT" && $HM_CHECKOUT == "$PWD" ]]
 [[ $NIX_CONFIG == $'warn-dirty = false\nextra-experimental-features = nix-command flakes' ]]
 case $1 in
   eval)
     [[ $* == 'eval --impure --raw --expr builtins.currentSystem' ]]
     echo "$SYSTEM"
     ;;
+  build)
+    [[ $* == "build --no-link --print-out-paths --inputs-from github:scalar0/home-manager/${HM_BRANCH:-master} nixpkgs#git" ]]
+    echo git-from-nix >>"$LOG"
+    echo "$HOME/git"
+    ;;
   flake|run)
+    [[ $PWD == "$EXPECTED_CHECKOUT" && $HM_CHECKOUT == "$PWD" ]]
     echo "$HM_UPGRADE $*" >>"$LOG"
     if [[ $1 == flake && ${FAIL_UPDATE-} == yes ]]; then exit 1; fi
     ;;
@@ -108,10 +114,10 @@ export EXPECTED_CHECKOUT="$HOME/.config/home-manager"
 printf '#!%s\n' "$(command -v bash)" >./git
 cat >>./git <<'STUB'
 set -eu
-[[ $* == "clone https://github.com/scalar0/home-manager.git $EXPECTED_CHECKOUT" ]]
+[[ $* == "clone --branch ${HM_BRANCH:-master} https://github.com/scalar0/home-manager.git $EXPECTED_CHECKOUT" ]]
 echo clone >>"$LOG"
-mkdir -p "$3/nix"
-touch "$3/flake.nix" "$3/nix/home.nix" "$3/deploy.sh"
+mkdir -p "$5/nix"
+touch "$5/flake.nix" "$5/nix/home.nix" "$5/deploy.sh"
 STUB
 chmod +x git
 expect "clone
@@ -121,9 +127,10 @@ mv "$EXPECTED_CHECKOUT/deploy.sh" "$work/saved"
 reject
 mv "$work/saved" "$EXPECTED_CHECKOUT/deploy.sh"
 
-# Never call a real installer. Exercise first use with only the required tools visible.
+# Pipe the script from an unrelated flake with no Git, Nix or xz on PATH.
+# Keep the real installer and package manager out of this test.
 if [[ ! -x /nix/var/nix/profiles/default/bin/nix ]]; then
-  for tool in bash sh rm mktemp dirname diff; do
+  for tool in bash sh rm mktemp dirname mkdir touch diff; do
     ln -s "$(command -v "$tool")" "$work/$tool"
   done
   printf '#!%s\n' "$(command -v bash)" >./curl
@@ -133,12 +140,27 @@ set -eu
 echo 'echo "install $*" >>"$LOG"' >"$6"
 echo '"$MOVE" "$HOME/pending" "$HOME/.nix-profile/bin/nix"' >>"$6"
 STUB
-  chmod +x curl
-  mkdir -p "$HOME/.nix-profile/bin"
-  mv nix "$HOME/pending"
+  printf '#!%s\n' "$(command -v bash)" >./sudo
+  cat >>./sudo <<'STUB'
+echo "$*" >>"$LOG"
+STUB
+  chmod +x curl sudo
+  ln -s sudo apt-get
+  export HOME="$work/fresh" HM_BRANCH=refactor/platform-deployment
+  export EXPECTED_CHECKOUT="$HOME/.config/home-manager"
+  mkdir -p "$HOME/.nix-profile/bin" "$HOME/git/bin"
+  mv ./nix "$HOME/pending"
+  mkdir nix
+  mv git "$HOME/git/bin/git"
+  touch flake.nix nix/home.nix deploy.sh
   export MOVE
   MOVE=$(command -v mv)
-  PATH=$work expect "install --daemon --yes
-0 $switch$SYSTEM"
-  expect "0 $switch$SYSTEM"
+  : >"$LOG"
+  cat "$script" | PATH=$work bash -s -- --dry-run
+  diff -u <(echo "apt-get update
+apt-get install -y --no-install-recommends xz-utils
+install --daemon --yes
+git-from-nix
+clone
+0 $switch$SYSTEM --dry-run") "$LOG"
 fi
