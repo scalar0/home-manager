@@ -10,13 +10,14 @@ system=$4
 work=$(mktemp -d)
 cd "$work"
 export HOME=$work PATH="$work/bin:$PATH" LOG="$work/log"
+unset HM_UPGRADE
 mkdir -p bin nix .config
 touch flake.nix nix/home.nix
 printf '#!%s\n' "$(command -v bash)" >bin/nix
 cat >>bin/nix <<'STUB'
 set -eu
 [[ $HM_CHECKOUT == "$PWD" ]]
-echo "$*" >>"$LOG"
+echo "${HM_UPGRADE:-0} $*" >>"$LOG"
 if [[ $1 == flake && ${FAIL_UPDATE-} == yes ]]; then exit 1; fi
 STUB
 chmod +x bin/nix
@@ -42,24 +43,24 @@ apply='run .#home-manager -- switch -b pre-hm --impure --flake .#'
 reject "$switch"
 reject "$upgrade"
 reject "$switch" --profile invalid
-expect "$apply$system-headless --dry-run" "$switch" --profile "$system-headless" --dry-run
+expect "0 $apply$system-headless --dry-run" "$switch" --profile "$system-headless" --dry-run
 [[ ! -e .config/home-manager-profile ]]
 echo "$system-headless" >.config/home-manager-profile
-expect "$apply$system-headless" "$switch"
-reject "$switch" --upgrade --dry-run
-expect "$apply$system --dry-run" "$switch" --profile "$system" --dry-run
-expect 'flake update' "$update"
+expect "0 $apply$system-headless" "$switch"
+expect "1 $apply$system-headless --dry-run" "$switch" --upgrade --dry-run
+expect "0 $apply$system --dry-run" "$switch" --profile "$system" --dry-run
+expect '0 flake update' "$update"
 reject "$update" --upgrade
-expect "flake update
-run .#switch -- --profile $system-headless" "$upgrade"
+expect "0 flake update
+0 run .#switch -- --upgrade --profile $system-headless" "$upgrade"
 : >"$LOG"
 if FAIL_UPDATE=yes "$upgrade"; then exit 1; fi
-[[ $(cat "$LOG") == 'flake update' ]]
+[[ $(cat "$LOG") == '0 flake update' ]]
 
 if [[ $system == *-linux ]]; then
   echo "$system-wsl2-headless" >.config/home-manager-profile
-  expect "$apply$system-wsl2-headless" "$switch"
+  expect "0 $apply$system-wsl2-headless" "$switch"
   ln -s /mnt/c/Users/me/.config/git .config/git
   reject "$switch"
-  expect "$apply$system-wsl2" "$switch" --profile "$system-wsl2"
+  expect "0 $apply$system-wsl2" "$switch" --profile "$system-wsl2"
 fi

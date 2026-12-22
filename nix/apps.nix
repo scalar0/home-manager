@@ -50,6 +50,7 @@ in
   switch = app "switch" "Activate the selected Home Manager profile" (
     ''
       profile=
+      export HM_UPGRADE=0
       while (( $# )); do
         case $1 in
           --profile)
@@ -60,10 +61,7 @@ in
             profile=$2
             shift 2
             ;;
-          --upgrade)
-            echo "Agent versions follow flake.lock. Use nix run .#upgrade to update all inputs and switch." >&2
-            exit 2
-            ;;
+          --upgrade) export HM_UPGRADE=1; shift ;;
           *) break ;;
         esac
       done
@@ -82,14 +80,14 @@ in
     ''
   );
 
-  upgrade = app "upgrade" "Update the locked flake inputs and activate the saved profile" (
+  upgrade = app "upgrade" "Update the inputs, switch and upgrade Claude Code and Codex" (
     noArguments
     + "profile=\n"
     + selectProfile
     + ''
       nix flake update
       # Re-evaluate the switch app with the new lock.
-      exec nix run .#switch -- --profile "$profile"
+      exec nix run .#switch -- --upgrade --profile "$profile"
     ''
   );
 }

@@ -3,6 +3,7 @@
   pkgs,
   lib,
   account,
+  wsl2,
   headless,
   windowsIntegration,
   gitSsh,
@@ -13,7 +14,13 @@ let
   checkoutFile = path: "${account.checkout}/${path}";
   linkFromCheckout = path: config.lib.file.mkOutOfStoreSymlink (checkoutFile path);
   codexSettings = builtins.fromTOML (builtins.readFile ../files/codex/config.toml);
+  installers = import ../installers.nix { inherit pkgs env; };
+  claude = lib.escapeShellArg env.claude;
+  codex = lib.escapeShellArg env.codex;
   rules = lib.escapeShellArg "${env.codexHome}/rules";
+  installAfter = if wsl2 then "buildTemporaryDirectory" else "writeBoundary";
+  # The switch app sets HM_UPGRADE for tool upgrades.
+  upgrade = "[[ \${HM_UPGRADE-} == 1 ]]";
 in
 {
   home.file = {
@@ -30,9 +37,29 @@ in
       );
     };
     ".codex/AGENTS.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
+    ".local/share/bash-completion/completions/codex".text = ''
+      if [[ -x ${codex} ]]; then
+        source <(${codex} completion bash)
+      fi
+    '';
   };
 
   home.activation = {
+    claudeInstall = lib.hm.dag.entryBetween [ "linkGeneration" ] [ installAfter ] ''
+      if [[ ! -x ${claude} ]]; then
+        run ${installers.installClaude}
+      elif ${upgrade}; then
+        run ${installers.updateClaude}
+      fi
+    '';
+
+    # Install Codex before Home Manager removes the old package from the profile.
+    codexInstall = lib.hm.dag.entryBetween [ "installPackages" "linkGeneration" ] [ installAfter ] ''
+      if ${upgrade} || [[ ! -x ${codex} ]]; then
+        run ${installers.installCodex}
+      fi
+    '';
+
     # Claude Code follows only the first symlink when it saves settings.
     agentSettingsLinks = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       source ${../files/ensure-link.sh}

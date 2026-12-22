@@ -9,15 +9,8 @@
 }:
 {
   home = activationPackage;
-  agent-tools = pkgs.runCommand "agent-tools" { } ''
-    # Codex requires its helper directory to be outside the system temp directory.
-    export HOME="$TMPDIR/home" TMPDIR="$TMPDIR/tmp"
-    mkdir -p "$HOME/.codex" "$TMPDIR"
-    cp ${./files/codex/config.toml} "$HOME/.codex/config.toml"
+  search-tools = pkgs.runCommand "search-tools" { } ''
     bin=${nativeHome}/home-path/bin
-    "$bin/codex" --version | grep -F '${pkgs.codex.version}'
-    "$bin/codex" features list > /dev/null
-    "$bin/claude" --version | grep -F '${pkgs.claude-code.version}'
     "$bin/fd" --version
     "$bin/hyperfine" --version
     "$bin/ast-grep" --version

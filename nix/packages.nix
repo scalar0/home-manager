@@ -14,8 +14,6 @@ with pkgs;
   fd
   ast-grep
   hyperfine
-  codex
-  claude-code
   xan
   git
   git-lfs

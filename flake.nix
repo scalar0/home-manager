@@ -26,12 +26,7 @@
         system:
         import nixpkgs {
           inherit system;
-          config.allowUnfreePredicate =
-            pkg:
-            builtins.elem (lib.getName pkg) [
-              "1password-cli"
-              "claude-code"
-            ];
+          config.allowUnfreePredicate = pkg: lib.getName pkg == "1password-cli";
         }
       );
 
