@@ -2,7 +2,8 @@
   env,
   lib,
   pkgs,
-  wsl2,
+  headless,
+  windowsIntegration,
   ...
 }:
 let
@@ -19,7 +20,9 @@ let
         signer = "/opt/1Password/op-ssh-sign";
       };
   gitSsh =
-    if wsl2 then
+    if headless then
+      "${pkgs.openssh}/bin/ssh"
+    else if windowsIntegration then
       "/mnt/c/Windows/System32/OpenSSH/ssh.exe"
     else
       lib.escapeShellArgs [
@@ -32,7 +35,7 @@ in
   _module.args.gitSsh = gitSsh;
 
   home.file =
-    if wsl2 then
+    if windowsIntegration then
       {
         # WSL overrides on top of the shared Windows ~/.config/git/config. Home Manager's
         # programs.git would write ~/.config/git/config, which is inside the Windows directory.
@@ -43,17 +46,32 @@ in
       }
     else
       {
-        ".config/git/config".text =
-          lib.generators.toGitINI {
-            core.sshCommand = gitSsh;
-            gpg.ssh.program = onePassword.signer;
-          }
-          + "\n"
-          + builtins.readFile ../files/git/config;
+        ".config/git/config" =
+          if headless then
+            {
+              # Keep the shared identity include and let the user's SSH agent handle keys.
+              source = pkgs.runCommand "headless-gitconfig" { nativeBuildInputs = [ pkgs.git ]; } ''
+                cat ${../files/git/config} > config
+                git config --file config --unset commit.gpgsign
+                git config --file config --unset core.editor
+                git config --file config --remove-section diff
+                mv config "$out"
+              '';
+            }
+          else
+            {
+              text =
+                lib.generators.toGitINI {
+                  core.sshCommand = gitSsh;
+                  gpg.ssh.program = onePassword.signer;
+                }
+                + "\n"
+                + builtins.readFile ../files/git/config;
+            };
         ".config/git/.gitcommit".source = ../files/git/.gitcommit;
       };
 
-  home.activation.windowsGit = lib.mkIf wsl2 (
+  home.activation.windowsGit = lib.mkIf windowsIntegration (
     lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       source ${../files/ensure-link.sh}
       target=/mnt/c/Users/me/.config/git

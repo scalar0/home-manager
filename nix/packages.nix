@@ -1,5 +1,9 @@
 # Packages for host maintenance and standalone tasks. Each project supplies its development tools.
-{ pkgs, wsl2 }:
+{
+  pkgs,
+  windowsIntegration,
+  headless,
+}:
 let
   launchers = import ./launchers.nix { inherit pkgs; };
 in
@@ -23,4 +27,5 @@ with pkgs;
   htop
   zstd
 ]
-++ lib.optional wsl2 launchers.onePasswordMcp
+++ lib.optional windowsIntegration launchers.onePasswordMcp
+++ lib.optional headless openssh

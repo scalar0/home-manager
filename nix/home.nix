@@ -3,6 +3,7 @@
   pkgs,
   account,
   packages,
+  profile,
   wsl2,
   ...
 }:
@@ -37,6 +38,8 @@ in
 
   home.sessionVariables.RIPGREP_CONFIG_PATH = "${env.home}/.ripgreprc";
   home.file = {
+    # Persist the selected profile with the generation, including across rollbacks.
+    ".config/home-manager-profile".text = "${profile}\n";
     ".ripgreprc".source = ./files/ripgreprc;
     ".tmux.conf".source = ./files/tmux.conf;
     # The xan package does not ship its completion, so the build generates it.

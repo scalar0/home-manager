@@ -3,12 +3,18 @@
   src,
   activationPackage,
   nativeHome,
+  headlessHomes,
+  apps,
   homeDirectory,
 }:
 {
   home = activationPackage;
-  deploy = pkgs.runCommand "deploy" { } ''
-    bash ${./tests/deploy.sh} ${src}
+  install = pkgs.runCommand "install" { } ''
+    bash ${./tests/install.sh} ${src}
+    touch "$out"
+  '';
+  lifecycle = pkgs.runCommand "lifecycle" { } ''
+    bash ${./tests/lifecycle.sh} ${apps.switch.program} ${apps.update.program} ${apps.upgrade.program} ${pkgs.stdenv.hostPlatform.system}
     touch "$out"
   '';
   # Both profiles can build successfully even when Windows links leak into native homes.
@@ -64,7 +70,7 @@
         cd ${src}
         find . -name "*.nix" -exec nixfmt --check {} +
         statix check .
-        shellcheck deploy.sh nix/tests/deploy.sh
+        shellcheck install.sh nix/tests/install.sh nix/tests/lifecycle.sh
         deadnix --fail .
         shellcheck --shell bash --severity error ${activationPackage}/activate
         toml2json nix/files/codex/config.toml >/dev/null
@@ -86,3 +92,24 @@
         touch "$out"
       '';
 }
+// pkgs.lib.mapAttrs (
+  name: generation:
+  pkgs.runCommand name { } ''
+    files=${generation}/home-files
+    test "$(cat "$files/.config/home-manager-profile")" = "${name}"
+    test -x ${generation}/home-path/bin/op
+    test -x ${generation}/home-path/bin/ssh
+    test ! -e ${generation}/home-path/bin/1password-mcp
+    test ! -e "$files/.gitconfig"
+    gitConfig="$files/.config/git/config"
+    test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = '~/.config/git/identities.gitconfig'
+    ${pkgs.git}/bin/git --no-pager config --file "$gitConfig" --list --name-only > keys
+    if grep -Eq '^(core\.(sshcommand|editor)|commit\.gpgsign|gpg\.ssh\.program|diff\.(tool|guitool))$' keys; then
+      exit 1
+    fi
+    ${pkgs.remarshal}/bin/toml2json "$files/.codex/config.toml" > codex.json
+    ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false' codex.json
+    if grep -Eq 'IdentityAgent|/mnt/c/|op-ssh-sign' ${generation}/activate; then exit 1; fi
+    touch "$out"
+  ''
+) headlessHomes

@@ -4,20 +4,29 @@ title: Home Manager for Linux, macOS and WSL2
 
 # Home Manager for Linux, macOS and WSL2
 
-[deploy.sh](deploy.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
+[install.sh](install.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
 The profiles share Bash, command-line tools, Git settings, Claude Code and Codex.
 Each project supplies its development tools through its flake.
 
-## Install
+## Install once
 
-Run this command as your regular user in a native terminal.
-It downloads and runs [deploy.sh](deploy.sh).
-Review the script before running it.
+Review [install.sh](install.sh), then run one of these commands as your regular user.
+
+### Desktop with 1Password
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/deploy.sh | bash
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash
 ```
 
+### Terminal only
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --headless
+```
+
+### Setup steps
+
+If you already have the checkout, run `./install.sh` or `./install.sh --headless` from its root.
 Start with curl and the standard system tools, including Bash and tar.
 You do not need Git, Nix or a checkout.
 Use systemd on Linux.
@@ -31,21 +40,36 @@ On WSL2, enable systemd in `/etc/wsl.conf` and restart the instance first.
    This also avoids the Apple developer tools prompt on macOS.
 3. The script clones this repository over HTTPS into `~/.config/home-manager` if it is missing.
    It reuses an existing checkout without pulling changes.
-4. Home Manager applies the detected profile and configures Bash.
+4. The installer runs the Nix switch app for the selected profile.
+   Home Manager records that profile in `~/.config/home-manager-profile` and configures Bash.
    Your login shell stays the same.
 
-If you already have the checkout, run `./deploy.sh` from its root.
+Use `--dry-run` to preview the first activation.
+The preview still prepares Nix and the checkout, but leaves the profile unrecorded.
+After activation, use the [Nix commands](#manage-the-environment) for all changes.
 Home Manager backs up conflicting files with the suffix `.pre-hm`.
 Keep the checkout because the agent settings link to its files.
 
 Open a new Bash session after the switch.
 Run `gh auth login`, then sign in to `codex` and `claude`.
-Set up your private [Git identity and signing key](#git-config) before committing.
+Set up your private [Git identity](#git-config) before committing.
+
+### Headless hosts
+
+The `--headless` flag keeps the 1Password CLI (`op`) for terminal sign-in and service accounts.
+Use standard OpenSSH with local keys or a forwarded agent.
+Git signing is opt-in.
+The profile omits the desktop signer, the 1Password SSH socket, the Windows MCP launcher and VS Code Git settings.
+It disables the desktop-only 1Password plugin in Codex.
+
+Headless WSL2 keeps its temporary directory, cleanup timer and SSH server settings.
+It uses local Git files and Linux SSH.
+It does not need a Windows home directory, Windows OpenSSH or 1Password for Windows.
 
 ## Select a profile
 
 The script detects the OS, CPU and WSL2 kernel.
-Use `--target` to select a profile explicitly, for example `./deploy.sh --target aarch64-apple-darwin`.
+Use `--target` to select a profile explicitly, for example `./install.sh --target aarch64-apple-darwin`.
 The profile must match the host architecture and operating system.
 WSL2 uses the Linux Nix system with extra modules.
 
@@ -57,30 +81,33 @@ WSL2 uses the Linux Nix system with extra modules.
 | WSL2 x86_64   | `x86_64-linux-wsl2`  | `x86_64-unknown-linux-wsl2`  |
 | WSL2 ARM64    | `aarch64-linux-wsl2` | `aarch64-unknown-linux-wsl2` |
 
+Each profile also has a `-headless` variant, such as `x86_64-linux-wsl2-headless`.
+The installer adds this suffix when you pass `--headless`.
 For a custom WSL2 kernel without a WSL2 marker, select the WSL2 profile explicitly.
 Intel Macs and WSL1 are unsupported.
 
-## Maintain the checkout
+## Manage the environment
 
-Run these commands from the checkout.
+Run these commands from the checkout, normally `~/.config/home-manager`.
+The Nix apps read the saved profile and work independently of the installer.
 Nix reads files tracked by Git, so run `git add` on new files before a switch.
 
 | Command                                    | Action                                                             |
 | ------------------------------------------ | ------------------------------------------------------------------ |
-| `./deploy.sh`                              | Apply the locked configuration.                                    |
-| `./deploy.sh -- --dry-run`                 | Preview activation on a configured host.                           |
-| `./deploy.sh switch --upgrade`             | Apply the configuration and upgrade Claude Code and Codex.         |
-| `./deploy.sh update`                       | Update the flake inputs only.                                      |
-| `./deploy.sh upgrade`                      | Update the flake inputs, switch and upgrade Claude Code and Codex. |
+| `nix run .#switch`                         | Apply the locked configuration for the saved profile.              |
+| `nix run .#switch -- --dry-run`            | Preview activation without changing the saved profile.             |
+| `nix run .#switch -- --upgrade`            | Apply the configuration and upgrade Claude Code and Codex.         |
+| `nix run .#update`                         | Update the flake inputs only.                                      |
+| `nix run .#upgrade`                        | Update the flake inputs, switch and upgrade Claude Code and Codex. |
 | `nix fmt`                                  | Format the source files.                                           |
 | `nix flake check`                          | Build and test the profiles for the local Nix system.              |
 | `nix flake check --all-systems --no-build` | Evaluate all profiles.                                             |
 
-The old `nix run .#switch`, `.#update` and `.#upgrade` commands call the script in `~/.config/home-manager`.
-Use the script in place of a bare `home-manager switch`.
-The flake now names configurations by profile instead of username.
-Arguments after `--` go to Home Manager.
-A Home Manager dry run still performs checkout and Nix setup if needed.
+To change profiles or migrate an existing installation without a saved profile, pass a full profile name to the switch app.
+For example, on x86_64 Linux run `nix run .#switch -- --profile x86_64-linux-headless`.
+The next switch and upgrade reuse that choice.
+If `~/.config/git` links into Windows, move the link aside before selecting a profile with local Git settings.
+This prevents a switch from writing through the link.
 
 ## Temporary files on WSL2
 
@@ -91,13 +118,13 @@ Native Linux and macOS keep their usual temporary directories.
 
 ## Git config
 
-On native Linux and macOS, Home Manager installs the [shared config](nix/files/git/config) and [commit template](nix/files/git/.gitcommit) in `~/.config/git`.
+On native and headless hosts, Home Manager installs the [shared config](nix/files/git/config) and [commit template](nix/files/git/.gitcommit) in `~/.config/git`.
 Git reads your existing `~/.gitconfig` last.
-The shared config enables SSH commit signing and uses `code --wait` as the editor.
-Set your identity and signing key in the private `~/.config/git/identities.gitconfig` file.
+The desktop config enables SSH commit signing and uses `code --wait` as the editor.
+Set your identity and any signing key in the private `~/.config/git/identities.gitconfig` file.
 Override the editor in `~/.gitconfig` if needed.
 
-### 1Password authentication and signing
+### 1Password authentication and signing on desktop hosts
 
 Install the 1Password desktop app on the host and [enable its SSH agent](https://developer.1password.com/docs/ssh/agent/).
 For WSL2, install it on Windows.
@@ -116,7 +143,7 @@ Other SSH clients keep their existing settings.
 If your desktop app lives elsewhere, override `gpg.ssh.program` in your native `~/.gitconfig`.
 Check the effective settings with `git config --show-origin --get core.sshCommand` and `git config --show-origin --get gpg.ssh.program`.
 
-### Windows and WSL2
+### Windows and desktop WSL2
 
 Windows and WSL share one Git config.
 Home Manager links `~/.config/git` to `/mnt/c/Users/me/.config/git`.
@@ -131,7 +158,7 @@ Each system adds its own overrides file, which Git reads last.
 
 The repository does not store `identities.gitconfig` or `gh.scalar0.gitconfig`.
 They name private accounts and hold the emails and signing keys.
-On WSL2, they stay in the Windows `~/.config/git` directory.
+On desktop WSL2, they stay in the Windows `~/.config/git` directory.
 
 ### Project Git hooks
 
@@ -187,13 +214,17 @@ Merge dependency updates manually.
 Claude Code and Codex share one [instruction file](nix/files/agents/AGENTS.md).
 Home Manager links `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` to that file in the clone.
 
-Activation links both settings files directly to their writable checkout files.
+Desktop profiles link both settings files directly to their writable checkout files.
 Local edits and CLI migrations appear in the Git diff.
 
 | Agent file                | Checkout file                                          |
 | ------------------------- | ------------------------------------------------------ |
 | `~/.claude/settings.json` | [Claude Code settings](nix/files/claude/settings.json) |
 | `~/.codex/config.toml`    | [Codex config](nix/files/codex/config.toml)            |
+
+On headless hosts, Home Manager generates a read-only Codex config with the 1Password plugin disabled.
+Edit the checkout template and run `nix run .#switch` to update it.
+Claude settings keep their writable link.
 
 If a regular file replaces a settings link, the next switch moves it to a `.pre-hm` backup with a timestamp.
 Copy the edits that you want to keep into the checkout file.

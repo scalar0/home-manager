@@ -4,6 +4,8 @@
   lib,
   account,
   wsl2,
+  headless,
+  windowsIntegration,
   gitSsh,
   env,
   ...
@@ -11,17 +13,29 @@
 let
   checkoutFile = path: "${account.checkout}/${path}";
   linkFromCheckout = path: config.lib.file.mkOutOfStoreSymlink (checkoutFile path);
+  codexSettings = builtins.fromTOML (builtins.readFile ../files/codex/config.toml);
   installers = import ../installers.nix { inherit pkgs env; };
   claude = lib.escapeShellArg env.claude;
   codex = lib.escapeShellArg env.codex;
   rules = lib.escapeShellArg "${env.codexHome}/rules";
   installAfter = if wsl2 then "buildTemporaryDirectory" else "writeBoundary";
-  # The deployment script sets HM_UPGRADE for tool upgrades.
+  # The switch app sets HM_UPGRADE for tool upgrades.
   upgrade = "[[ \${HM_UPGRADE-} == 1 ]]";
 in
 {
   home.file = {
     ".claude/CLAUDE.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
+    # The 1Password plugin launches the desktop MCP server. Keep the shared file intact.
+    ".codex/config.toml" = lib.mkIf headless {
+      source = (pkgs.formats.toml { }).generate "codex-headless.toml" (
+        codexSettings
+        // {
+          plugins = codexSettings.plugins // {
+            "1password@1password".enabled = false;
+          };
+        }
+      );
+    };
     ".codex/AGENTS.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
     ".local/share/bash-completion/completions/codex".text = ''
       if [[ -x ${codex} ]]; then
@@ -63,24 +77,28 @@ in
           "${env.home}/.claude/settings.json"
         ]
       }
-      linkAgentSettings ${
-        lib.escapeShellArgs [
-          (checkoutFile "nix/files/codex/config.toml")
-          "${env.codexHome}/config.toml"
-        ]
-      }
+      ${lib.optionalString (!headless) ''
+        linkAgentSettings ${
+          lib.escapeShellArgs [
+            (checkoutFile "nix/files/codex/config.toml")
+            "${env.codexHome}/config.toml"
+          ]
+        }
+      ''}
       unset -f linkAgentSettings ensureLink
     '';
 
-    codexRules = lib.hm.dag.entryAfter [ (if wsl2 then "windowsGit" else "linkGeneration") ] ''
-      # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
-      if [[ ! -d ${rules} ]]; then
-        run env PATH=/usr/bin:/bin \
-          GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSsh} -o BatchMode=yes -o ConnectTimeout=15"} \
-          ${pkgs.coreutils}/bin/timeout 120 \
-          ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${rules} \
-          || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
-      fi
-    '';
+    codexRules =
+      lib.hm.dag.entryAfter [ (if windowsIntegration then "windowsGit" else "linkGeneration") ]
+        ''
+          # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
+          if [[ ! -d ${rules} ]]; then
+            run env PATH=/usr/bin:/bin \
+              GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSsh} -o BatchMode=yes -o ConnectTimeout=15"} \
+              ${pkgs.coreutils}/bin/timeout 120 \
+              ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${rules} \
+              || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
+          fi
+        '';
   };
 }

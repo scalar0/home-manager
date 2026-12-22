@@ -33,10 +33,9 @@ case $1 in
     echo git-from-nix >>"$LOG"
     echo "$HOME/git"
     ;;
-  flake|run)
-    [[ $PWD == "$EXPECTED_CHECKOUT" && $HM_CHECKOUT == "$PWD" ]]
-    echo "$HM_UPGRADE $*" >>"$LOG"
-    if [[ $1 == flake && ${FAIL_UPDATE-} == yes ]]; then exit 1; fi
+  run)
+    [[ $PWD == "$EXPECTED_CHECKOUT" ]]
+    echo "$*" >>"$LOG"
     ;;
   *) exit 1 ;;
 esac
@@ -48,7 +47,7 @@ set -eu
 [[ $* == "clone --branch ${HM_BRANCH:-master} https://github.com/scalar0/home-manager.git $EXPECTED_CHECKOUT" ]]
 echo clone >>"$LOG"
 mkdir -p "$5/nix"
-touch "$5/flake.nix" "$5/nix/home.nix" "$5/deploy.sh"
+touch "$5/flake.nix" "$5/nix/home.nix" "$5/install.sh"
 STUB
 chmod +x git
 
@@ -69,45 +68,35 @@ reject() {
   [[ ! -s $LOG ]]
 }
 
-script=$checkout/deploy.sh
-switch='run .#home-manager -- switch -b pre-hm --impure --flake .#'
+script=$checkout/install.sh
+switch='run .#switch -- --profile '
 export SYSTEM KERNEL
 KERNEL=25.0.0
 SYSTEM=x86_64-darwin
 reject
 SYSTEM=aarch64-darwin
-expect "0 $switch$SYSTEM"
-expect "0 $switch$SYSTEM" --target aarch64-apple-darwin
+expect "$switch$SYSTEM"
+expect "$switch$SYSTEM-headless" --target aarch64-apple-darwin --headless
 reject --target aarch64-darwin-wsl2
 
 for arch in aarch64 x86_64; do
   SYSTEM=$arch-linux
   KERNEL=6.14.0-generic
-  expect "0 $switch$SYSTEM"
-  expect "0 $switch$SYSTEM" --target "$arch-unknown-linux"
-  expect "0 $switch$SYSTEM-wsl2" --target "$arch-unknown-linux-wsl2"
+  expect "$switch$SYSTEM"
+  expect "$switch$SYSTEM-headless" --headless --target "$arch-unknown-linux"
+  expect "$switch$SYSTEM-wsl2" --target "$arch-unknown-linux-wsl2"
   KERNEL=6.6.87.2-microsoft-standard-WSL2
-  expect "0 $switch$SYSTEM-wsl2"
-  expect "0 $switch$SYSTEM" --target "$SYSTEM"
+  expect "$switch$SYSTEM-wsl2"
+  expect "$switch$SYSTEM-wsl2-headless" --headless
+  expect "$switch$SYSTEM" --target "$SYSTEM"
 done
 
-mkdir -p "$HOME/.config"
-ln -s /mnt/c/Users/me/.config/git "$HOME/.config/git"
-reject --target "$SYSTEM"
-unlink "$HOME/.config/git"
 KERNEL=5.4.72-microsoft-standard
-expect "1 $switch$SYSTEM-wsl2 --dry-run" switch --upgrade -- --dry-run
-expect "0 $switch$SYSTEM-wsl2 --dry-run" switch --dry-run
-expect '0 flake update' update
-expect "0 flake update
-1 $switch$SYSTEM-wsl2" upgrade
-if FAIL_UPDATE=yes bash "$checkout/deploy.sh" upgrade; then
-  echo "Upgrade succeeded after a failed update." >&2
-  exit 1
-fi
-[[ $(tail -n1 "$LOG") == "0 flake update" ]]
-reject upgrade --target aarch64-apple-darwin
-reject update --upgrade
+expect "$switch$SYSTEM-wsl2 --dry-run" --dry-run
+reject switch
+reject update
+reject upgrade
+reject --upgrade
 reject --target
 KERNEL=4.4.0-Microsoft
 reject
@@ -118,14 +107,16 @@ reject
 SYSTEM=x86_64-linux
 KERNEL=6.14.0
 script=$work/download.sh
-cp "$checkout/deploy.sh" "$script"
+cp "$checkout/install.sh" "$script"
 export EXPECTED_CHECKOUT="$HOME/.config/home-manager"
 expect "clone
-0 $switch$SYSTEM"
-expect "0 $switch$SYSTEM"
-mv "$EXPECTED_CHECKOUT/deploy.sh" "$work/saved"
+$switch$SYSTEM"
+expect "$switch$SYSTEM"
+mv "$EXPECTED_CHECKOUT/install.sh" "$work/saved"
 reject
-mv "$work/saved" "$EXPECTED_CHECKOUT/deploy.sh"
+mv "$work/saved" "$EXPECTED_CHECKOUT/install.sh"
+echo "$SYSTEM-headless" >"$HOME/.config/home-manager-profile"
+reject
 
 # Pipe the script from an unrelated flake with no Git, Nix or xz on PATH.
 # Keep the real installer and package manager out of this test.
@@ -152,15 +143,15 @@ STUB
   mv ./nix "$HOME/pending"
   mkdir nix
   mv git "$HOME/git/bin/git"
-  touch flake.nix nix/home.nix deploy.sh
+  touch flake.nix nix/home.nix install.sh
   export MOVE
   MOVE=$(command -v mv)
   : >"$LOG"
-  cat "$script" | PATH=$work bash -s -- --dry-run
+  cat "$script" | PATH=$work bash -s -- --headless --dry-run
   diff -u <(echo "apt-get update
 apt-get install -y --no-install-recommends xz-utils
 install --daemon --yes
 git-from-nix
 clone
-0 $switch$SYSTEM --dry-run") "$LOG"
+$switch$SYSTEM-headless --dry-run") "$LOG"
 fi

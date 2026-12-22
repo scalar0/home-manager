@@ -37,11 +37,32 @@
           value = builtins.getEnv key;
         in
         if value == "" then fallback else value;
+      profilesFor =
+        system:
+        let
+          variants = name: wsl2: {
+            ${name} = {
+              inherit system wsl2;
+              headless = false;
+            };
+            "${name}-headless" = {
+              inherit system wsl2;
+              headless = true;
+            };
+          };
+        in
+        variants system false // lib.optionalAttrs (lib.elem system linux) (variants "${system}-wsl2" true);
       mkHome =
-        system: wsl2:
+        profile:
+        {
+          system,
+          wsl2,
+          headless,
+        }:
         let
           pkgs = packagesFor.${system};
           homeRoot = if pkgs.stdenv.hostPlatform.isDarwin then "/Users" else "/home";
+          windowsIntegration = wsl2 && !headless;
           account = rec {
             username = fromEnv "USER" "user";
             homeDirectory = fromEnv "HOME" "${homeRoot}/${username}";
@@ -51,35 +72,51 @@
         home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           extraSpecialArgs = {
-            inherit account wsl2;
-            packages = import ./nix/packages.nix { inherit pkgs wsl2; };
+            inherit
+              account
+              profile
+              wsl2
+              headless
+              windowsIntegration
+              ;
+            packages = import ./nix/packages.nix { inherit pkgs windowsIntegration headless; };
           };
           modules = [ ./nix/home.nix ] ++ lib.optional wsl2 ./nix/modules/wsl2.nix;
         };
-      homes = forEachSystem (system: mkHome system false);
-      wslHomes = lib.genAttrs linux (system: mkHome system true);
+      homes = lib.mapAttrs mkHome (lib.mergeAttrsList (map profilesFor systems));
+      apps = forEachSystem (
+        system:
+        import ./nix/apps.nix {
+          pkgs = packagesFor.${system};
+          profiles = builtins.attrNames (profilesFor system);
+        }
+      );
     in
     {
-      homeConfigurations = homes // lib.mapAttrs' (system: lib.nameValuePair "${system}-wsl2") wslHomes;
+      inherit apps;
+      homeConfigurations = homes;
       packages = forEachSystem (system: {
         home-manager = home-manager.packages.${system}.default;
       });
-      apps = lib.mapAttrs (_: pkgs: import ./nix/apps.nix { inherit pkgs; }) packagesFor;
       formatter = lib.mapAttrs (_: pkgs: import ./nix/formatter.nix { inherit pkgs; }) packagesFor;
       checks = forEachSystem (
         system:
         let
           # Keep the existing supply-chain scanner on the WSL2 generation.
-          home = wslHomes.${system} or homes.${system};
+          home = homes."${system}-wsl2" or homes.${system};
         in
         import ./nix/checks.nix {
           pkgs = packagesFor.${system};
           inherit (home) activationPackage;
           inherit (home.config.home) homeDirectory;
           nativeHome = homes.${system}.activationPackage;
+          apps = apps.${system};
+          headlessHomes = lib.mapAttrs (name: _: homes.${name}.activationPackage) (
+            lib.filterAttrs (_: profile: profile.headless) (profilesFor system)
+          );
           src = self;
         }
-        // lib.optionalAttrs (wslHomes ? ${system}) {
+        // lib.optionalAttrs (lib.elem system linux) {
           native = homes.${system}.activationPackage;
         }
       );

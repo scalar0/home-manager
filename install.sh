@@ -3,23 +3,20 @@ set -euo pipefail
 
 usage() {
   cat <<'HELP'
-Usage: ./deploy.sh [switch | update | upgrade] [--target PROFILE] [--upgrade] [-- HOME_MANAGER_ARGS...]
+Usage: ./install.sh [--headless] [--target PROFILE] [--dry-run]
 
-  Without a checkout, clone scalar0/home-manager into ~/.config/home-manager.
-  If Nix is missing, install it in daemon mode (requires sudo).
+  Install Nix if missing, prepare the checkout and activate the first generation.
+  --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
+  --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
+               or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
+  --dry-run    Preview activation. Nix and checkout setup still run.
 
-  switch    Apply the locked configuration (default).
-  update    Update the flake inputs only.
-  upgrade   Update inputs, switch, and upgrade Claude Code and Codex.
-  --upgrade Upgrade Claude Code and Codex during a switch without updating inputs.
-  --target  Select aarch64-darwin or either x86_64 or aarch64 with -linux
-            or -linux-wsl2. Triplets such as aarch64-apple-darwin
-            and x86_64-unknown-linux also work.
+  After installation use nix run .#switch, nix run .#update or nix run .#upgrade.
 HELP
 }
 
 fail() {
-  printf 'deploy: %s\n' "$*" >&2
+  printf 'install: %s\n' "$*" >&2
   exit 2
 }
 
@@ -74,23 +71,14 @@ prepareCheckout() {
     mkdir -p "$HOME/.config"
     git clone --branch "$branch" https://github.com/scalar0/home-manager.git "$checkout"
   fi
-  [[ -f $checkout/flake.nix && -f $checkout/nix/home.nix && -f $checkout/deploy.sh ]] ||
+  [[ -f $checkout/flake.nix && -f $checkout/nix/home.nix && -f $checkout/install.sh ]] ||
     fail "Expected a current scalar0/home-manager checkout at $checkout. Check its contents before continuing."
   cd -P -- "$checkout"
-  export HM_CHECKOUT=$PWD
   ensureGit .
 }
 
 main() {
-  action=switch
-  case ${1-} in
-  switch | update | upgrade)
-    action=$1
-    shift
-    ;;
-  esac
-  target=
-  export HM_UPGRADE=0
+  local target='' suffix='' preview='' host system nixSystem
   while (($#)); do
     case $1 in
     --help | -h)
@@ -102,23 +90,20 @@ main() {
       target=$2
       shift 2
       ;;
-    --upgrade)
-      export HM_UPGRADE=1
+    --headless)
+      suffix=-headless
       shift
       ;;
     --dry-run | -n)
-      break
-      ;;
-    --)
+      preview=--dry-run
       shift
-      break
       ;;
     *) fail "Unknown argument '$1'. See --help." ;;
     esac
   done
 
-  if [[ $action == update ]]; then
-    [[ -z $target && $HM_UPGRADE == 0 && $# == 0 ]] || fail "update accepts no arguments."
+  if [[ -e $HOME/.config/home-manager-profile ]]; then
+    fail "Already installed. Run nix run .#switch from the checkout."
   fi
 
   # Reject invalid targets before cloning or starting the privileged installer.
@@ -149,16 +134,11 @@ main() {
     esac
   fi
 
-  # WSL2 links this directory into Windows. A native switch would write through it.
-  if [[ $target == *-linux && -L $HOME/.config/git && $(readlink "$HOME/.config/git") == /mnt/* ]]; then
-    fail "Git settings point into Windows. Use the WSL2 profile or unlink the directory first."
-  fi
-
   # Reuse an installation even if the current shell predates its profile scripts.
   export PATH="$PATH:$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin"
   if ! command -v nix >/dev/null; then
     installNix
-    command -v nix >/dev/null || fail "Open a new shell and rerun deploy.sh to finish."
+    command -v nix >/dev/null || fail "Open a new shell and rerun install.sh to finish."
   fi
   export NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}extra-experimental-features = nix-command flakes"
   nixSystem=$(nix eval --impure --raw --expr builtins.currentSystem)
@@ -166,15 +146,9 @@ main() {
     fail "The installed Nix system does not match $system."
 
   prepareCheckout
-  if [[ $action == update ]]; then
-    exec nix flake update
-  fi
-  printf 'Deploying %s from %s\n' "$target" "$HM_CHECKOUT"
-  if [[ $action == upgrade ]]; then
-    nix flake update
-    export HM_UPGRADE=1
-  fi
-  exec nix run .#home-manager -- switch -b pre-hm --impure --flake ".#$target" "$@"
+  set -- --profile "$target$suffix"
+  if [[ -n $preview ]]; then set -- "$@" "$preview"; fi
+  exec nix run .#switch -- "$@"
 }
 
 # Read the entire function before running commands from a curl pipe.
