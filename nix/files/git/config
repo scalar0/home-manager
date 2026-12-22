@@ -1,4 +1,4 @@
-# Home Manager installs this file directly on native Linux and macOS.
+# Home Manager adds 1Password settings to this file on native Linux and macOS.
 # WSL reads the Windows copy. Git reads ~/.gitconfig after this file.
 [gpg]
   format = ssh

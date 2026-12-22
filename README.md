@@ -90,6 +90,25 @@ The shared config enables SSH commit signing and uses `code --wait` as the edito
 Set your identity and signing key in the private `~/.config/git/identities.gitconfig` file.
 Override the editor in `~/.gitconfig` if needed.
 
+### 1Password authentication and signing
+
+Install the 1Password desktop app on the host and [enable its SSH agent](https://developer.1password.com/docs/ssh/agent/).
+For WSL2, install it on Windows.
+The `op` CLI alone cannot provide the agent or signer.
+Set `user.signingKey` to the **public** SSH key from 1Password in your private identity file.
+Keep the private key in 1Password.
+
+| Host | Git SSH agent | Git signing program |
+| --- | --- | --- |
+| Linux | `~/.1password/agent.sock` | `/opt/1Password/op-ssh-sign` |
+| macOS | `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock` | `/Applications/1Password.app/Contents/MacOS/op-ssh-sign` |
+| WSL2 | Windows OpenSSH and the Windows 1Password agent | `op-ssh-sign-wsl.exe` on PATH |
+
+On native hosts, Git uses OpenSSH's `IdentityAgent` option.
+Other SSH clients keep their existing settings.
+If your desktop app lives elsewhere, override `gpg.ssh.program` in your native `~/.gitconfig`.
+Check the effective settings with `git config --show-origin --get core.sshCommand` and `git config --show-origin --get gpg.ssh.program`.
+
 ### Windows and WSL2
 
 Windows and WSL share one Git config.
