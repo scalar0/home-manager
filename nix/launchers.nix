@@ -6,6 +6,15 @@ let
     lib
     runCommand
     ;
+  inherit (pkgs.stdenv) hostPlatform;
+  aspectTarget = "${hostPlatform.parsed.cpu.name}-${
+    if hostPlatform.isDarwin then "apple-darwin" else "unknown-linux-musl"
+  }";
+  aspectHashes = {
+    aarch64-apple-darwin = "d395dd7ccaeeb77bff93f56b92cfb579211478d35295f37af50da8614bdfe422";
+    aarch64-unknown-linux-musl = "8d79895d8e3066c173324b7288d3839f842ceead766393ae559ed3e6d549d8b7";
+    x86_64-unknown-linux-musl = "a49be533dc38314bbc9d578a9a7c537a5ec10d2a5e296ed5a909d43c4b68a237";
+  };
   aspectLauncherVersion = "2026.47.12";
 in
 {
@@ -20,8 +29,8 @@ in
     runCommand "aspect-launcher-${aspectLauncherVersion}"
       {
         src = fetchurl {
-          url = "https://github.com/aspect-build/aspect-cli/releases/download/v${aspectLauncherVersion}/aspect-launcher-x86_64-unknown-linux-musl";
-          sha256 = "a49be533dc38314bbc9d578a9a7c537a5ec10d2a5e296ed5a909d43c4b68a237";
+          url = "https://github.com/aspect-build/aspect-cli/releases/download/v${aspectLauncherVersion}/aspect-launcher-${aspectTarget}";
+          sha256 = aspectHashes.${aspectTarget};
         };
       }
       ''

@@ -2,10 +2,36 @@
   pkgs,
   src,
   activationPackage,
+  nativeHome,
   homeDirectory,
 }:
 {
   home = activationPackage;
+  deploy = pkgs.runCommand "deploy" { } ''
+    bash ${./tests/deploy.sh} ${src}
+    touch "$out"
+  '';
+  # Both profiles can build successfully even when Windows links leak into native homes.
+  profiles = pkgs.runCommand "profiles" { } (
+    ''
+      native=${nativeHome}/home-files
+      cmp ${./files/git/config} "$native/.config/git/config"
+      cmp ${./files/git/.gitcommit} "$native/.config/git/.gitcommit"
+      test ! -e "$native/.gitconfig"
+      test ! -e "$native/.ssh/sshd_config"
+      if grep -Eq '/mnt/c/|wsl-rootfs' ${nativeHome}/activate; then exit 1; fi
+    ''
+    + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+      wsl=${activationPackage}/home-files
+      cmp ${./files/git/wsl.gitconfig} "$wsl/.gitconfig"
+      cmp ${./files/sshd_config} "$wsl/.ssh/sshd_config"
+      test ! -e "$wsl/.config/git/config"
+      grep -q '/mnt/c/Windows/System32/OpenSSH/ssh.exe' ${activationPackage}/activate
+    ''
+    + ''
+      touch "$out"
+    ''
+  );
   # Home Manager's part of the activation script has ShellCheck warnings, so only errors fail.
   lint =
     pkgs.runCommand "lint"
@@ -24,6 +50,7 @@
         cd ${src}
         find . -name "*.nix" -exec nixfmt --check {} +
         statix check .
+        shellcheck deploy.sh nix/tests/deploy.sh
         deadnix --fail .
         shellcheck --shell bash --severity error ${activationPackage}/activate
         toml2json nix/files/codex/config.toml >/dev/null

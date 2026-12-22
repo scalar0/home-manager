@@ -1,6 +1,5 @@
-# Shared Git config for Windows and WSL. WSL reads this file through a link to the
-# Windows ~/.config/git directory. Each system then reads its own ~/.gitconfig, which
-# holds the values that work on that system only.
+# Home Manager installs this file directly on native Linux and macOS.
+# WSL reads the Windows copy. Git reads ~/.gitconfig after this file.
 [gpg]
   format = ssh
 [commit]

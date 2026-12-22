@@ -2,7 +2,7 @@
 let
   inherit (pkgs) lib;
   installerPath = lib.escapeShellArg "${lib.makeBinPath [ pkgs.curl ]}:${env.localBin}:/usr/bin:/bin";
-  installerTmp = lib.escapeShellArg env.tmp;
+  installerTmp = if env.tmp == null then ''"''${TMPDIR:-/tmp}"'' else lib.escapeShellArg env.tmp;
   downloadInstaller = url: ''
     set -euo pipefail
     export PATH=${installerPath}

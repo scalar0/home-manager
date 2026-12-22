@@ -1,71 +1,18 @@
-{
-  checkoutPath,
-  pkgs,
-  homeManager,
-}:
+{ pkgs }:
 let
   inherit (pkgs) lib;
-  app =
-    {
-      name,
-      description,
-      runtimeInputs ? [ ],
-      acceptsArguments ? false,
-      text,
-    }:
-    {
-      type = "app";
-      meta = { inherit description; };
-      program = lib.getExe (
-        pkgs.writeShellApplication {
-          inherit name;
-          runtimeInputs = [ pkgs.nix ] ++ runtimeInputs;
-          text =
-            lib.optionalString (!acceptsArguments) ''
-              if (( $# )); then
-                printf 'Run nix run .#${name} with no arguments.\n' >&2
-                exit 2
-              fi
-            ''
-            + ''
-              checkout="$HOME"/${lib.escapeShellArg checkoutPath}
-              export NIX_CONFIG="''${NIX_CONFIG:+$NIX_CONFIG$'\n'}extra-experimental-features = nix-command flakes"
-            ''
-            + text;
-        }
-      );
-    };
 in
-{
-  switch = app {
-    name = "switch";
-    description = "Apply Home Manager for the current account";
-    runtimeInputs = [ homeManager ];
-    acceptsArguments = true;
-    text = ''
-      export HM_UPGRADE=0
-      if [[ ''${1-} == --upgrade ]]; then
-        export HM_UPGRADE=1
-        shift
-      fi
-      exec home-manager switch -b pre-hm --impure --flake "$checkout#$USER" "$@"
-    '';
-  };
-
-  update = app {
-    name = "update";
-    description = "Update the flake inputs";
-    text = ''
-      exec nix flake update --flake "$checkout"
-    '';
-  };
-
-  upgrade = app {
-    name = "upgrade";
-    description = "Update the flake inputs, apply Home Manager, and upgrade the installed tools";
-    text = ''
-      nix run "$checkout#update"
-      exec nix run "$checkout#switch" -- --upgrade
-    '';
-  };
-}
+# Keep the original nix run commands as aliases for the deployment script.
+lib.genAttrs [ "switch" "update" "upgrade" ] (name: {
+  type = "app";
+  meta.description = "Run deploy.sh ${name} in the Home Manager checkout";
+  program = lib.getExe (
+    pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = [ pkgs.nix ];
+      text = ''
+        exec ${pkgs.bash}/bin/bash "$HOME/.config/home-manager/deploy.sh" ${name} "$@"
+      '';
+    }
+  );
+})

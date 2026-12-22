@@ -1,5 +1,5 @@
 {
-  description = "Ubuntu WSL development environment";
+  description = "Home Manager for Linux, macOS and WSL2";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -15,48 +15,73 @@
       ...
     }:
     let
-      system = "x86_64-linux";
-      checkoutPath = ".config/home-manager";
+      inherit (nixpkgs) lib;
+      linux = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      systems = linux ++ [ "aarch64-darwin" ];
+      forEachSystem = lib.genAttrs systems;
+      packagesFor = forEachSystem (
+        system:
+        import nixpkgs {
+          inherit system;
+          config.allowUnfreePredicate = pkg: lib.getName pkg == "1password-cli";
+        }
+      );
+
       # Pure checks use a placeholder account because getEnv returns empty strings.
-      account = rec {
-        username =
-          let
-            user = builtins.getEnv "USER";
-          in
-          if user == "" then "user" else user;
-        homeDirectory =
-          let
-            dir = builtins.getEnv "HOME";
-          in
-          if dir == "" then "/home/${username}" else dir;
-        checkout = "${homeDirectory}/${checkoutPath}";
-      };
-      pkgs = import nixpkgs {
-        inherit system;
-        config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "1password-cli" ];
-      };
-      home = home-manager.lib.homeManagerConfiguration {
-        inherit pkgs;
-        extraSpecialArgs = {
-          inherit account;
-          packages = import ./nix/packages.nix { inherit pkgs; };
+      fromEnv =
+        key: fallback:
+        let
+          value = builtins.getEnv key;
+        in
+        if value == "" then fallback else value;
+      mkHome =
+        system: wsl2:
+        let
+          pkgs = packagesFor.${system};
+          homeRoot = if pkgs.stdenv.hostPlatform.isDarwin then "/Users" else "/home";
+          account = rec {
+            username = fromEnv "USER" "user";
+            homeDirectory = fromEnv "HOME" "${homeRoot}/${username}";
+            checkout = fromEnv "HM_CHECKOUT" "${homeDirectory}/.config/home-manager";
+          };
+        in
+        home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          extraSpecialArgs = {
+            inherit account wsl2;
+            packages = import ./nix/packages.nix { inherit pkgs wsl2; };
+          };
+          modules = [ ./nix/home.nix ] ++ lib.optional wsl2 ./nix/modules/wsl2.nix;
         };
-        modules = [ ./nix/home.nix ];
-      };
+      homes = forEachSystem (system: mkHome system false);
+      wslHomes = lib.genAttrs linux (system: mkHome system true);
     in
     {
-      homeConfigurations.${account.username} = home;
-      packages.${system}.home-manager = home-manager.packages.${system}.default;
-      apps.${system} = import ./nix/apps.nix {
-        inherit checkoutPath pkgs;
-        homeManager = home-manager.packages.${system}.default;
-      };
-      formatter.${system} = import ./nix/formatter.nix { inherit pkgs; };
-      checks.${system} = import ./nix/checks.nix {
-        inherit pkgs;
-        inherit (home) activationPackage;
-        inherit (account) homeDirectory;
-        src = self;
-      };
+      homeConfigurations = homes // lib.mapAttrs' (system: lib.nameValuePair "${system}-wsl2") wslHomes;
+      packages = forEachSystem (system: {
+        home-manager = home-manager.packages.${system}.default;
+      });
+      apps = lib.mapAttrs (_: pkgs: import ./nix/apps.nix { inherit pkgs; }) packagesFor;
+      formatter = lib.mapAttrs (_: pkgs: import ./nix/formatter.nix { inherit pkgs; }) packagesFor;
+      checks = forEachSystem (
+        system:
+        let
+          # Keep the existing supply-chain scanner on the WSL2 generation.
+          home = wslHomes.${system} or homes.${system};
+        in
+        import ./nix/checks.nix {
+          pkgs = packagesFor.${system};
+          inherit (home) activationPackage;
+          inherit (home.config.home) homeDirectory;
+          nativeHome = homes.${system}.activationPackage;
+          src = self;
+        }
+        // lib.optionalAttrs (wslHomes ? ${system}) {
+          native = homes.${system}.activationPackage;
+        }
+      );
     };
 }

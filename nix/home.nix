@@ -1,13 +1,13 @@
 {
   config,
   pkgs,
-  lib,
   account,
   packages,
+  wsl2,
   ...
 }:
 let
-  env = import ./env.nix { inherit config; };
+  env = import ./env.nix { inherit config wsl2; };
 in
 {
   imports = [
@@ -27,7 +27,6 @@ in
     "nix-command"
     "flakes"
   ];
-  # A persistent timer runs a missed collection when the WSL instance starts again.
   nix.gc = {
     automatic = true;
     dates = "weekly";
@@ -40,17 +39,9 @@ in
   home.file = {
     ".ripgreprc".source = ./files/ripgreprc;
     ".tmux.conf".source = ./files/tmux.conf;
-    ".ssh/sshd_config".source = ./files/sshd_config;
     # The xan package does not ship its completion, so the build generates it.
     ".local/share/bash-completion/completions/xan".source = pkgs.runCommand "xan-bash-completion" { } ''
       ${pkgs.xan}/bin/xan completions bash > "$out"
     '';
   };
-
-  systemd.user.tmpfiles.rules = [ "d ${env.tmp} 0700 - - 7d" ];
-
-  home.activation.buildTemporaryDirectory = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    run mkdir -p ${env.tmp}
-    run chmod 700 ${env.tmp}
-  '';
 }

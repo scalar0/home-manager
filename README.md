@@ -1,67 +1,96 @@
 ---
-title: WSL development environment
-platform: Ubuntu 26.04 on WSL2, x86_64
+title: Home Manager for Linux, macOS and WSL2
 ---
 
-# WSL development environment
+# Home Manager for Linux, macOS and WSL2
 
-Home Manager configures the Ubuntu WSL2 host and installs tools for maintenance and standalone tasks.
+[deploy.sh](deploy.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
+The profiles share Bash, command-line tools, Git settings, Claude Code and Codex.
 Each project supplies its development tools through its flake.
 
 ## Install
 
-1. Create the WSL instance with a Linux account.
-2. Enable systemd in `/etc/wsl.conf`, then restart the instance.
-3. Install Nix with the official installer.
+Use a regular account with Bash, Git, curl and tar with xz support.
+The official Nix installer needs sudo access for a new daemon installation.
+Use systemd on Linux.
+On WSL2, enable systemd in `/etc/wsl.conf` and restart the instance first.
+On Apple Silicon, use a native terminal.
+The configuration manages Bash and leaves your login shell unchanged.
 
-    ```bash
-    (
-      set -eu
-      installer=$(mktemp)
-      trap 'rm -f -- "$installer"' EXIT
-      curl --proto '=https' --tlsv1.2 -fsSL --output "$installer" https://nixos.org/nix/install
-      sh "$installer" --daemon --yes
-    )
-    ```
+If you have the checkout, run `./deploy.sh` from its root.
+Otherwise, download and review the script before you run it.
 
-4. Open a new shell.
-   Run `nix --version` to check the installation.
-5. Clone this repository with HTTPS into `~/.config/home-manager`.
-   Go into the checkout.
-6. Apply the configuration with the locked Home Manager.
-   Run `nix --extra-experimental-features 'nix-command flakes' run .#switch`.
-   After this switch, Home Manager enables the features in `~/.config/nix/nix.conf`.
-7. Open a new shell.
-8. Run `gh auth login`.
-9. Run `codex` and log in.
-10. Run `claude`.
-    Sign in when prompted.
+```bash
+curl --proto '=https' --tlsv1.2 -fsSL -o deploy.sh https://raw.githubusercontent.com/scalar0/home-manager/master/deploy.sh
+bash deploy.sh
+```
 
-After the first switch, `home-manager switch -b pre-hm --impure` works from any directory.
-Keep the clone after the installation.
-The links for the agent instructions and settings point into the clone.
-Nix reads only files that Git tracks, so run `git add` on new files before a switch.
+The downloaded script clones this repository over HTTPS into `~/.config/home-manager` if it is missing.
+It reuses an existing checkout without pulling changes.
+It runs the [official Nix installer](https://nixos.org/nix/install) with `--daemon --yes` only if it cannot find Nix.
+Home Manager backs up conflicting files with the suffix `.pre-hm`.
+Keep the checkout because the agent settings link to its files.
+
+Open a new Bash session after the switch.
+Run `gh auth login`, then sign in to `codex` and `claude`.
+Set up your private [Git identity and signing key](#git-config) before committing.
+
+## Select a profile
+
+The script detects the OS, CPU and WSL2 kernel.
+Use `--target` to select a profile explicitly, for example `./deploy.sh --target aarch64-apple-darwin`.
+The profile must match the host architecture and operating system.
+WSL2 uses the Linux Nix system with extra modules.
+
+| Host          | Home Manager profile | Accepted triplet alias       |
+| ------------- | -------------------- | ---------------------------- |
+| Linux x86_64  | `x86_64-linux`       | `x86_64-unknown-linux`       |
+| Linux ARM64   | `aarch64-linux`      | `aarch64-unknown-linux`      |
+| Apple Silicon | `aarch64-darwin`     | `aarch64-apple-darwin`       |
+| WSL2 x86_64   | `x86_64-linux-wsl2`  | `x86_64-unknown-linux-wsl2`  |
+| WSL2 ARM64    | `aarch64-linux-wsl2` | `aarch64-unknown-linux-wsl2` |
+
+For a custom WSL2 kernel without a WSL2 marker, select the WSL2 profile explicitly.
+Intel Macs and WSL1 are unsupported.
 
 ## Maintain the checkout
 
 Run these commands from the checkout.
+Nix reads files tracked by Git, so run `git add` on new files before a switch.
 
-| Command                         | Action                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------ |
-| `nix fmt`                       | Format the source files.                                                             |
-| `nix flake check`               | Build and check the Home Manager generation.                                         |
-| `nix run .#switch`              | Apply the configuration for the current account.                                     |
-| `nix run .#switch -- --upgrade` | Apply the configuration and upgrade Claude Code and Codex.                           |
-| `nix run .#update`              | Update the flake inputs.                                                             |
-| `nix run .#upgrade`             | Update the flake inputs, apply the configuration, and upgrade Claude Code and Codex. |
+| Command                                    | Action                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `./deploy.sh`                              | Apply the locked configuration.                                    |
+| `./deploy.sh -- --dry-run`                 | Preview activation on a configured host.                           |
+| `./deploy.sh switch --upgrade`             | Apply the configuration and upgrade Claude Code and Codex.         |
+| `./deploy.sh update`                       | Update the flake inputs only.                                      |
+| `./deploy.sh upgrade`                      | Update the flake inputs, switch and upgrade Claude Code and Codex. |
+| `nix fmt`                                  | Format the source files.                                           |
+| `nix flake check`                          | Build and test the profiles for the local Nix system.              |
+| `nix flake check --all-systems --no-build` | Evaluate all profiles.                                             |
 
-## Temporary files
+The old `nix run .#switch`, `.#update` and `.#upgrade` commands call the script in `~/.config/home-manager`.
+Use the script in place of a bare `home-manager switch`.
+The flake now names configurations by profile instead of username.
+Arguments after `--` go to Home Manager.
+A Home Manager dry run still performs checkout and Nix setup if needed.
+
+## Temporary files on WSL2
 
 `TMPDIR` is `~/.local/state/wsl-rootfs/tmp`, which is on disk.
 A daily timer deletes files there that nothing read or changed for 7 days.
 Keep work that you need in another directory.
+Native Linux and macOS keep their usual temporary directories.
 
 ## Git config
+
+On native Linux and macOS, Home Manager installs the [shared config](nix/files/git/config) and [commit template](nix/files/git/.gitcommit) in `~/.config/git`.
+Git reads your existing `~/.gitconfig` last.
+The shared config enables SSH commit signing and uses `code --wait` as the editor.
+Set your identity and signing key in the private `~/.config/git/identities.gitconfig` file.
+Override the editor in `~/.gitconfig` if needed.
+
+### Windows and WSL2
 
 Windows and WSL share one Git config.
 Home Manager links `~/.config/git` to `/mnt/c/Users/me/.config/git`.
@@ -76,7 +105,7 @@ Each system adds its own overrides file, which Git reads last.
 
 The repository does not store `identities.gitconfig` or `gh.scalar0.gitconfig`.
 They name private accounts and hold the emails and signing keys.
-They stay only in the Windows `~/.config/git` directory.
+On WSL2, they stay in the Windows `~/.config/git` directory.
 
 ### Project Git hooks
 
@@ -92,8 +121,8 @@ A repository can use the [Perl commit-message validator](nix/files/git/commit-ms
 | Project build tools, runtimes, and linters | Each project's flake and toolchain configuration | Project choice              |
 | Claude Code                                | Anthropic native installer and `claude update`   | Claude Code release channel |
 | Codex                                      | OpenAI standalone installer during activation    | Latest stable Codex         |
-| AWS and Azure                              | WSL keeps its own settings and credentials       | Not applicable              |
-| Docker                                     | Windows Docker Desktop integration               | Not applicable              |
+| AWS and Azure                              | Each host keeps its own settings and credentials | Not applicable              |
+| Docker                                     | Host installation or Docker Desktop on WSL2      | Not applicable              |
 
 Home Manager runs the [Claude Code installer](nix/installers.nix) when `~/.local/bin/claude` is missing.
 An upgrade runs `claude update` on an existing installation. [Anthropic installation guide](https://code.claude.com/docs/en/setup)
@@ -102,7 +131,7 @@ Home Manager runs the Codex installer when `~/.local/bin/codex` is missing or wh
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
 
-## SSH server
+## SSH server on Ubuntu WSL2
 
 Ubuntu supplies the SSH server as a system service.
 Home Manager links `~/.ssh/sshd_config` to the [server settings](nix/files/sshd_config), which set port 2222 and permit only public keys.
@@ -120,7 +149,7 @@ After a change to the server settings, do the switch, then do steps 3, 4, and 6 
 
 ## Supply-chain checks
 
-The scanner catalogs Nix packages in the Home Manager generation.
+The scanner catalogs Nix packages in the x86_64 WSL2 generation.
 The pull request workflow compares vulnerability findings when `flake.nix`, `flake.lock`, or a file under `nix/` changes.
 The daily scan reports current findings on the default branch and fails for high or critical findings.
 The scan lists findings that a Nixpkgs patch names by CVE in a separate table, and they do not fail it.
@@ -144,7 +173,7 @@ If a regular file replaces a settings link, the next switch moves it to a `.pre-
 Copy the edits that you want to keep into the checkout file.
 
 If `~/.codex/rules` is missing, [activation](nix/modules/agents.nix) clones the Codex rules repository there.
-The default Codex permission profile denies sandboxed reads of both the Linux and Windows AWS and Azure directories.
+The default Codex permission profile denies sandboxed reads of the local and mounted Windows AWS and Azure directories.
 If the Windows profile path differs, update the two Windows deny rules in [the Codex config](nix/files/codex/config.toml).
 The Codex shell environment policy excludes inherited `AWS_*` and `AZURE_*` variables.
 Login credentials stay in `~/.claude` and `~/.codex` and never enter the repository.

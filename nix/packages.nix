@@ -1,5 +1,5 @@
 # Packages for host maintenance and standalone tasks. Each project supplies its development tools.
-{ pkgs }:
+{ pkgs, wsl2 }:
 let
   launchers = import ./launchers.nix { inherit pkgs; };
 in
@@ -12,7 +12,6 @@ with pkgs;
   git-lfs
   gh
   _1password-cli
-  launchers.onePasswordMcp
   nix
   jq
   rtk
@@ -24,3 +23,4 @@ with pkgs;
   htop
   zstd
 ]
+++ lib.optional wsl2 launchers.onePasswordMcp
