@@ -11,6 +11,11 @@ with pkgs;
 [
   mergiraf
   ripgrep
+  fd
+  ast-grep
+  hyperfine
+  codex
+  claude-code
   xan
   git
   git-lfs

@@ -1,7 +1,7 @@
 #:schema https://developers.openai.com/codex/config-schema.json
 # Reference: https://developers.openai.com/codex/config-reference/
 # Example: https://developers.openai.com/codex/config-sample/
-# Codex CLI version: 0.169.0 configuration (config.toml)
+# The Nixpkgs revision in flake.lock determines the Codex CLI version.
 #
 # This file lists the main keys Codex reads from config.toml, along with default
 # behaviors, recommended examples, and concise explanations. Adjust as needed.
@@ -195,8 +195,8 @@ cli_auth_credentials_store = "file"
 # Legacy setting. The TUI setting takes precedence.
 # disable_paste_burst = false
 
-# Check for updates on startup. Default: true
-# check_for_update_on_startup = true
+# Home Manager updates the CLI with the rest of the profile.
+check_for_update_on_startup = false
 
 ################################################################################
 # Web Search

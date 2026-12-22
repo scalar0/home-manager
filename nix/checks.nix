@@ -9,6 +9,28 @@
 }:
 {
   home = activationPackage;
+  agent-tools = pkgs.runCommand "agent-tools" { } ''
+    # Codex requires its helper directory to be outside the system temp directory.
+    export HOME="$TMPDIR/home" TMPDIR="$TMPDIR/tmp"
+    mkdir -p "$HOME/.codex" "$TMPDIR"
+    cp ${./files/codex/config.toml} "$HOME/.codex/config.toml"
+    bin=${nativeHome}/home-path/bin
+    "$bin/codex" --version | grep -F '${pkgs.codex.version}'
+    "$bin/codex" features list > /dev/null
+    "$bin/claude" --version | grep -F '${pkgs.claude-code.version}'
+    "$bin/fd" --version
+    "$bin/hyperfine" --version
+    "$bin/ast-grep" --version
+
+    export RIPGREP_CONFIG_PATH=${nativeHome}/home-files/.ripgreprc
+    mkdir -p src/{.hidden,.git,node_modules,.venv}
+    printf '  Example()\n' > src/.hidden/main.js
+    for dir in .git node_modules .venv; do
+      echo 'excluded example' > "src/$dir/dependency.js"
+    done
+    test "$("$bin/rg" --no-filename example src)" = '  Example()'
+    touch "$out"
+  '';
   install = pkgs.runCommand "install" { } ''
     bash ${./tests/install.sh} ${src}
     touch "$out"
