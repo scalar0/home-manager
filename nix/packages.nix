@@ -5,6 +5,7 @@
   headless,
 }:
 let
+  agents = import ./agent-packages.nix { inherit pkgs; };
   launchers = import ./launchers.nix { inherit pkgs; };
 in
 with pkgs;
@@ -13,6 +14,8 @@ with pkgs;
   ripgrep
   fd
   ast-grep
+  agents.claude
+  agents.codex
   hyperfine
   xan
   git

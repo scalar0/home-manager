@@ -9,6 +9,30 @@
 }:
 {
   home = activationPackage;
+  agent-update = pkgs.runCommand "agent-update" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    bash ${./tests/agent-update.sh} ${apps.update.program} ${./agents.lock.json}
+    touch "$out"
+  '';
+  agents =
+    let
+      pins = pkgs.lib.importJSON ./agents.lock.json;
+    in
+    pkgs.runCommand "agents" { } ''
+      mkdir -p "$TMPDIR/home/.codex" "$TMPDIR/tmp"
+      export HOME="$TMPDIR/home" TMPDIR="$TMPDIR/tmp"
+      cp ${./files/codex/config.toml} "$HOME/.codex/config.toml"
+      bin=${nativeHome}/home-path/bin
+      test "$("$bin/codex" --version)" = "codex-cli ${pins.codex.version}"
+      "$bin/claude" --version | grep -Fx '${pins.claude.version} (Claude Code)'
+      "$bin/codex" features list > features
+      grep -Eq '^daemon_auto_start +[^ ]+ +false' features
+      package=$(dirname "$(dirname "$(readlink -f "$bin/codex")")")
+      test -x "$package/bin/codex-code-mode-host"
+      "$package/codex-path/rg" --version
+      ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''"$package/codex-resources/bwrap" --version''}
+      test -s ${nativeHome}/home-path/share/bash-completion/completions/codex.bash
+      touch "$out"
+    '';
   search-tools = pkgs.runCommand "search-tools" { } ''
     bin=${nativeHome}/home-path/bin
     "$bin/fd" --version
@@ -85,7 +109,7 @@
         cd ${src}
         find . -name "*.nix" -exec nixfmt --check {} +
         statix check .
-        shellcheck install.sh nix/tests/install.sh nix/tests/lifecycle.sh
+        shellcheck install.sh nix/update.sh nix/tests/*.sh
         deadnix --fail .
         shellcheck --shell bash --severity error ${activationPackage}/activate
         toml2json nix/files/codex/config.toml >/dev/null
