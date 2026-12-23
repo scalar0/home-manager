@@ -60,7 +60,5 @@ if FAIL_UPDATE=yes "$upgrade"; then exit 1; fi
 if [[ $system == *-linux ]]; then
   echo "$system-wsl2-headless" >.config/home-manager-profile
   expect "$apply$system-wsl2-headless" "$switch"
-  ln -s /mnt/c/Users/me/.config/git .config/git
-  reject "$switch"
   expect "$apply$system-wsl2" "$switch" --profile "$system-wsl2"
 fi
