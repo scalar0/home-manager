@@ -1,14 +1,14 @@
 {
   config,
   pkgs,
-  account,
-  packages,
   profile,
-  wsl2,
   ...
 }:
 let
-  env = import ./env.nix { inherit config wsl2; };
+  # Pure profile checks use a placeholder account.
+  homeRoot = if pkgs.stdenv.hostPlatform.isDarwin then "/Users" else "/home";
+  user = builtins.getEnv "USER";
+  home = builtins.getEnv "HOME";
 in
 {
   imports = [
@@ -16,12 +16,11 @@ in
     ./modules/git.nix
     ./modules/agents.nix
   ];
-  _module.args.env = env;
 
-  home.username = account.username;
-  home.homeDirectory = account.homeDirectory;
+  home.username = if user == "" then "user" else user;
+  home.homeDirectory = if home == "" then "${homeRoot}/${config.home.username}" else home;
   home.stateVersion = "26.05";
-  home.packages = packages;
+  home.packages = import ./packages.nix { inherit pkgs profile; };
   programs.home-manager.enable = true;
   nix.package = pkgs.nix;
   nix.settings.experimental-features = [
@@ -36,10 +35,10 @@ in
   };
   xdg.mime.enable = false;
 
-  home.sessionVariables.RIPGREP_CONFIG_PATH = "${env.home}/.ripgreprc";
+  home.sessionVariables.RIPGREP_CONFIG_PATH = "${config.home.homeDirectory}/.ripgreprc";
   home.file = {
     # Persist the selected profile with the generation, including across rollbacks.
-    ".config/home-manager-profile".text = "${profile}\n";
+    ".config/home-manager-profile".text = "${profile.name}\n";
     ".ripgreprc".source = ./files/ripgreprc;
     ".tmux.conf".source = ./files/tmux.conf;
     # The xan package does not ship its completion, so the build generates it.

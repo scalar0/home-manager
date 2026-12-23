@@ -108,8 +108,6 @@ Nix reads files tracked by Git, so run `git add` on new files before a switch.
 To change profiles or migrate an existing installation without a saved profile, pass a full profile name to the switch app.
 For example, on x86_64 Linux run `nix run .#switch -- --profile x86_64-linux-headless`.
 The next switch and upgrade reuse that choice.
-If `~/.config/git` links into Windows, move the link aside before selecting a profile with local Git settings.
-This prevents a switch from writing through the link.
 
 ## Temporary files on WSL2
 
@@ -120,10 +118,11 @@ Native Linux and macOS keep their usual temporary directories.
 
 ## Git config
 
-On native and headless hosts, Home Manager installs the [shared config](nix/files/git/config) and [commit template](nix/files/git/.gitcommit) in `~/.config/git`.
+Home Manager installs the [portable settings](nix/files/git/config), [profile settings](nix/modules/git.nix) and [commit template](nix/files/git/.gitcommit) in `~/.config/git` on every host.
 Git reads your existing `~/.gitconfig` last.
 The desktop config enables SSH commit signing and uses `code --wait` as the editor.
-Set your identity and any signing key in the private `~/.config/git/identities.gitconfig` file.
+Set your identity and any signing key in `~/.config/git/identities.gitconfig` on native and headless hosts.
+Desktop WSL2 reads the private Windows identity file described below.
 Override the editor in `~/.gitconfig` if needed.
 
 ### 1Password authentication and signing on desktop hosts
@@ -147,20 +146,27 @@ Check the effective settings with `git config --show-origin --get core.sshComman
 
 ### Windows and desktop WSL2
 
-Windows and WSL share one Git config.
-Home Manager links `~/.config/git` to `/mnt/c/Users/me/.config/git`.
-Each system adds its own overrides file, which Git reads last.
+WSL2 owns its Linux Git configuration.
+Desktop WSL2 includes `/mnt/c/Users/me/.config/git/identities.gitconfig` to reuse your Windows identity and signing key.
+If your Windows account uses another path, adjust `windowsGit` in the [Git module](nix/modules/git.nix).
+Use relative paths such as `gh.scalar0.gitconfig` for sibling files included by the Windows identity file.
+Git resolves `~` against the Linux home when running under WSL2.
+Keep all identity files private.
 
-| File in [nix/files/git](nix/files/git) | Live file                                                                  | Installed by this repository          |
-| -------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------- |
-| `config`                               | Windows `~/.config/git/config`, which WSL reads through the directory link | No. Copy changes to Windows yourself. |
-| `.gitcommit`                           | Windows `~/.config/git/.gitcommit`                                         | No. Copy changes to Windows yourself. |
-| `windows.gitconfig`                    | Windows `~/.gitconfig`                                                     | No. Copy changes to Windows yourself. |
-| `wsl.gitconfig`                        | WSL `~/.gitconfig`                                                         | Yes, Home Manager links it.           |
+On the first WSL2 switch, Home Manager moves the old `~/.config/git` directory link to `~/.config/git.pre-hm`.
+It checks the expected target and stops on an unexpected link or existing backup.
+It leaves the Windows files untouched.
+Move conflicting links or backups aside before retrying.
+Use `nix run .#switch -- --dry-run` to preview the migration.
 
-The repository does not store `identities.gitconfig` or `gh.scalar0.gitconfig`.
-They name private accounts and hold the emails and signing keys.
-On desktop WSL2, they stay in the Windows `~/.config/git` directory.
+Windows Git remains independent.
+To update it manually, copy the following three files together from [nix/files/git](nix/files/git).
+
+| Source              | Windows destination        |
+| ------------------- | -------------------------- |
+| `config`            | `~/.config/git/config`     |
+| `.gitcommit`        | `~/.config/git/.gitcommit` |
+| `windows.gitconfig` | `~/.gitconfig`             |
 
 ### Project Git hooks
 
@@ -241,6 +247,7 @@ Local edits and CLI migrations appear in the Git diff.
 On headless hosts, Home Manager generates a read-only Codex config with the 1Password plugin disabled.
 Edit the checkout template and run `nix run .#switch` to update it.
 Claude settings keep their writable link.
+Switching back to a desktop profile restores the writable Codex link.
 
 If a regular file replaces a settings link, the next switch moves it to a `.pre-hm` backup with a timestamp.
 Copy the edits that you want to keep into the checkout file.

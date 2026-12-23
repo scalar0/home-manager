@@ -37,11 +37,6 @@ let
         exit 2
         ;;
     esac
-    # A previous WSL2 generation may have linked this directory into Windows.
-    if [[ $profile != *-wsl2 && -L $HOME/.config/git && $(readlink "$HOME/.config/git") == /mnt/* ]]; then
-      echo "Git settings point into Windows. Move the link before using local Git settings." >&2
-      exit 2
-    fi
   '';
 in
 {

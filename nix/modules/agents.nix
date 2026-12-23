@@ -2,76 +2,56 @@
   config,
   pkgs,
   lib,
-  account,
-  headless,
-  windowsIntegration,
-  gitSsh,
-  env,
+  profile,
   ...
 }:
 let
-  checkoutFile = path: "${account.checkout}/${path}";
-  linkFromCheckout = path: config.lib.file.mkOutOfStoreSymlink (checkoutFile path);
+  inherit (config.home) homeDirectory;
+  inherit (profile) headless;
+  checkout = builtins.getEnv "HM_CHECKOUT";
+  root = if checkout == "" then "${homeDirectory}/.config/home-manager" else checkout;
+  instructions = config.lib.file.mkOutOfStoreSymlink "${root}/nix/files/agents/AGENTS.md";
   codexSettings = builtins.fromTOML (builtins.readFile ../files/codex/config.toml);
-  rules = lib.escapeShellArg "${env.codexHome}/rules";
+  headlessConfig = (pkgs.formats.toml { }).generate "codex-headless.toml" (
+    lib.recursiveUpdate codexSettings { plugins."1password@1password".enabled = false; }
+  );
+  rules = lib.escapeShellArg "${homeDirectory}/.codex/rules";
+  gitSsh = config.programs.git.settings.core.sshCommand or "${pkgs.openssh}/bin/ssh";
 in
 {
   home.file = {
-    ".claude/CLAUDE.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
-    # The 1Password plugin launches the desktop MCP server. Keep the shared file intact.
-    ".codex/config.toml" = lib.mkIf headless {
-      source = (pkgs.formats.toml { }).generate "codex-headless.toml" (
-        codexSettings
-        // {
-          plugins = codexSettings.plugins // {
-            "1password@1password".enabled = false;
-          };
-        }
-      );
-    };
-    ".codex/AGENTS.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
+    ".claude/CLAUDE.md".source = instructions;
+    ".codex/AGENTS.md".source = instructions;
   };
+
+  # One link owner across profiles avoids a collision with the writable desktop link.
+  home.extraBuilderCommands = lib.mkIf headless ''
+    ln -s ${headlessConfig} "$out/codex-headless.toml"
+  '';
 
   home.activation = {
     # Claude Code follows only the first symlink when it saves settings.
     agentSettingsLinks = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       source ${../files/ensure-link.sh}
-      linkAgentSettings() {
-        if [[ ! -f $1 ]]; then
-          errorEcho "Agent settings file $1 does not exist."
-          return 1
-        fi
-        ensureLink "$1" "$2"
-      }
-
-      linkAgentSettings ${
-        lib.escapeShellArgs [
-          (checkoutFile "nix/files/claude/settings.json")
-          "${env.home}/.claude/settings.json"
-        ]
-      }
-      ${lib.optionalString (!headless) ''
-        linkAgentSettings ${
-          lib.escapeShellArgs [
-            (checkoutFile "nix/files/codex/config.toml")
-            "${env.codexHome}/config.toml"
-          ]
-        }
-      ''}
-      unset -f linkAgentSettings ensureLink
+      ensureLink ${lib.escapeShellArg "${root}/nix/files/claude/settings.json"} "$HOME/.claude/settings.json"
+      ensureLink ${
+        if headless then
+          ''"$newGenPath/codex-headless.toml"''
+        else
+          lib.escapeShellArg "${root}/nix/files/codex/config.toml"
+      } "$HOME/.codex/config.toml"
+      unset -f ensureLink
     '';
 
-    codexRules =
-      lib.hm.dag.entryAfter [ (if windowsIntegration then "windowsGit" else "linkGeneration") ]
-        ''
-          # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
-          if [[ ! -d ${rules} ]]; then
-            run env PATH=/usr/bin:/bin \
-              GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSsh} -o BatchMode=yes -o ConnectTimeout=15"} \
-              ${pkgs.coreutils}/bin/timeout 120 \
-              ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${rules} \
-              || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
-          fi
-        '';
+    codexRules = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
+      if [[ ! -d ${rules} ]]; then
+        run env PATH=/usr/bin:/bin \
+          GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSsh} -o BatchMode=yes -o ConnectTimeout=15"} \
+          ${pkgs.coreutils}/bin/timeout 120 \
+          ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${rules} \
+          || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
+      fi
+    '';
   };
 }
