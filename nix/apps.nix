@@ -7,6 +7,11 @@ let
     program = lib.getExe (
       pkgs.writeShellApplication {
         inherit name;
+        runtimeInputs = lib.optionals (name == "update") [
+          pkgs.curl
+          pkgs.jq
+          pkgs.coreutils
+        ];
         text = ''
           if [[ ! -f flake.nix || ! -f nix/home.nix ]]; then
             echo "Run nix run .#${name} from the Home Manager checkout." >&2
@@ -18,13 +23,6 @@ let
       }
     );
   };
-
-  noArguments = ''
-    if (( $# )); then
-      echo "This command takes no arguments." >&2
-      exit 2
-    fi
-  '';
 
   # Read data, never shell code, from the profile managed by the last activation.
   selectProfile = ''
@@ -50,7 +48,6 @@ in
   switch = app "switch" "Activate the selected Home Manager profile" (
     ''
       profile=
-      export HM_UPGRADE=0
       while (( $# )); do
         case $1 in
           --profile)
@@ -61,7 +58,10 @@ in
             profile=$2
             shift 2
             ;;
-          --upgrade) export HM_UPGRADE=1; shift ;;
+          --upgrade)
+            echo "Use nix run .#upgrade -- --agents to refresh and apply just the agent pins." >&2
+            exit 2
+            ;;
           *) break ;;
         esac
       done
@@ -73,21 +73,17 @@ in
     ''
   );
 
-  update = app "update" "Update the locked flake inputs" (
-    noArguments
-    + ''
-      exec nix flake update
-    ''
+  update = app "update" "Refresh upstream agent pins and optionally flake inputs" (
+    builtins.readFile ./update.sh
   );
 
-  upgrade = app "upgrade" "Update the inputs, switch and upgrade Claude Code and Codex" (
-    noArguments
-    + "profile=\n"
+  upgrade = app "upgrade" "Refresh pins and activate the saved profile" (
+    "profile=\n"
     + selectProfile
     + ''
-      nix flake update
-      # Re-evaluate the switch app with the new lock.
-      exec nix run .#switch -- --upgrade --profile "$profile"
+      nix run .#update -- "$@"
+      # Re-evaluate the switch app with the new locks.
+      exec nix run .#switch -- --profile "$profile"
     ''
   );
 }

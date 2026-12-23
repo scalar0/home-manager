@@ -1,0 +1,27 @@
+{
+  "claude": {
+    "version": "2.1.357",
+    "platforms": {
+      "darwin-arm64": {
+        "binary": "claude.zst",
+        "checksum": "72ff1e8731e95610283ceefb19941c99c0320e1ec3a116b0d273bdf4d33ed70e"
+      },
+      "linux-arm64": {
+        "binary": "claude.zst",
+        "checksum": "5f77998705cb1de090977fa74dfbe68451ff1edd99189f88cf3c6906de1cc6f0"
+      },
+      "linux-x64": {
+        "binary": "claude.zst",
+        "checksum": "c81b613497998c45b2e87dfb0416a35aefbe0656a7401a05b98d4b108032d2df"
+      }
+    }
+  },
+  "codex": {
+    "version": "0.180.0",
+    "sha256": {
+      "aarch64-apple-darwin": "5f97f7d00c22de7823bfd2da5561a0f76c444749b7b0917fd6ffaa33831934b1",
+      "aarch64-unknown-linux-musl": "bb96fb69894e0047233cb116a231cb14048c48245dd3a78cc4133925e5c580d8",
+      "x86_64-unknown-linux-musl": "2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2"
+    }
+  }
+}

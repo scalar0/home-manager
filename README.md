@@ -92,16 +92,18 @@ Run these commands from the checkout, normally `~/.config/home-manager`.
 The Nix apps read the saved profile and work independently of the installer.
 Nix reads files tracked by Git, so run `git add` on new files before a switch.
 
-| Command                                    | Action                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `nix run .#switch`                         | Apply the locked configuration for the saved profile.              |
-| `nix run .#switch -- --dry-run`            | Preview activation without changing the saved profile.             |
-| `nix run .#switch -- --upgrade`            | Apply the configuration and upgrade Claude Code and Codex.         |
-| `nix run .#update`                         | Update the flake inputs only.                                      |
-| `nix run .#upgrade`                        | Update the flake inputs, switch and upgrade Claude Code and Codex. |
-| `nix fmt`                                  | Format the source files.                                           |
-| `nix flake check`                          | Build and test the profiles for the local Nix system.              |
-| `nix flake check --all-systems --no-build` | Evaluate all profiles.                                             |
+| Command                                    | Action                                                   |
+| ------------------------------------------ | -------------------------------------------------------- |
+| `nix run .#switch`                         | Apply the locked configuration for the saved profile.    |
+| `nix run .#switch -- --dry-run`            | Preview activation without changing the saved profile.   |
+| `nix run .#update`                         | Refresh both agent releases and the flake inputs.        |
+| `nix run .#update -- --agents`             | Refresh both agents and leave `flake.lock` unchanged.    |
+| `nix flake update`                         | Refresh only the flake inputs.                           |
+| `nix run .#upgrade`                        | Refresh both locks and apply the saved profile.          |
+| `nix run .#upgrade -- --agents`            | Refresh only the agent pins and apply the saved profile. |
+| `nix fmt`                                  | Format the source files.                                 |
+| `nix flake check`                          | Build and test the profiles for the local Nix system.    |
+| `nix flake check --all-systems --no-build` | Evaluate all profiles.                                   |
 
 To change profiles or migrate an existing installation without a saved profile, pass a full profile name to the switch app.
 For example, on x86_64 Linux run `nix run .#switch -- --profile x86_64-linux-headless`.
@@ -167,19 +169,28 @@ A repository can use the [Perl commit-message validator](nix/files/git/commit-ms
 
 ## Ownership of tools
 
-| Tool area                                  | Owner                                            | Version policy              |
-| ------------------------------------------ | ------------------------------------------------ | --------------------------- |
-| Host command-line tools                    | [Home Manager package list](nix/packages.nix)    | Nixpkgs lock                |
-| Tools for this checkout                    | [Flake apps, checks, and formatter](flake.nix)   | Nixpkgs lock                |
-| Project build tools, runtimes, and linters | Each project's flake and toolchain configuration | Project choice              |
-| Claude Code                                | Anthropic native installer and `claude update`   | Claude Code release channel |
-| Codex                                      | OpenAI standalone installer during activation    | Latest stable Codex         |
-| AWS and Azure                              | Each host keeps its own settings and credentials | Not applicable              |
-| Docker                                     | Host installation or Docker Desktop on WSL2      | Not applicable              |
+| Tool area                                  | Owner                                                                         | Version policy        |
+| ------------------------------------------ | ----------------------------------------------------------------------------- | --------------------- |
+| Host command-line tools                    | [Home Manager package list](nix/packages.nix)                                 | Nixpkgs lock          |
+| Tools for this checkout                    | [Flake apps, checks, and formatter](flake.nix)                                | Nixpkgs lock          |
+| Project build tools, runtimes, and linters | Each project's flake and toolchain configuration                              | Project choice        |
+| Claude Code                                | [Anthropic releases](https://downloads.claude.ai/claude-code-releases/latest) | Upstream release lock |
+| Codex                                      | [OpenAI releases](https://releases.openai.com/codex/channels/latest)          | Upstream release lock |
+| AWS and Azure                              | Each host keeps its own settings and credentials                              | Not applicable        |
+| Docker                                     | Host installation or Docker Desktop on WSL2                                   | Not applicable        |
 
-Home Manager runs the [Claude Code installer](nix/installers.nix) when `~/.local/bin/claude` is missing.
-An upgrade runs `claude update` on an existing installation. [Anthropic installation guide](https://code.claude.com/docs/en/setup)
-Home Manager runs the Codex installer when `~/.local/bin/codex` is missing or when you request an upgrade. [OpenAI installation guide](https://github.com/openai/codex#installing-and-running-codex-cli)
+The [agent lock](nix/agents.lock.json) records stable releases and SHA-256 checksums for all three systems.
+Nix verifies each download and installs both CLIs in the Home Manager generation.
+Switching to an earlier generation restores its CLI versions.
+Credentials, plugins and writable settings remain in your home directory.
+
+Use `nix run .#upgrade -- --agents` in place of the old `switch --upgrade` shortcut.
+To review changes first, run `nix run .#update -- --agents` and inspect `git diff -- nix/agents.lock.json` before switching.
+Commit the reviewed lock changes to share the same versions across machines.
+
+After migrating from standalone installs, open a fresh Bash session and run `type -a codex claude`.
+The commands in `~/.nix-profile/bin` should appear first.
+Home Manager leaves older copies in `~/.local/bin` untouched.
 
 Use `fd` to find files, `rg` for text, `ast-grep` for syntax-aware searches and `hyperfine` to benchmark commands.
 The [ripgrep defaults](nix/files/ripgreprc) include hidden files, use smart case and skip `.git`, `node_modules` and `.venv`.
