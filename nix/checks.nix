@@ -9,6 +9,21 @@
 }:
 {
   home = activationPackage;
+  search-tools = pkgs.runCommand "search-tools" { } ''
+    bin=${nativeHome}/home-path/bin
+    "$bin/fd" --version
+    "$bin/hyperfine" --version
+    "$bin/ast-grep" --version
+
+    export RIPGREP_CONFIG_PATH=${nativeHome}/home-files/.ripgreprc
+    mkdir -p src/{.hidden,.git,node_modules,.venv}
+    printf '  Example()\n' > src/.hidden/main.js
+    for dir in .git node_modules .venv; do
+      echo 'excluded example' > "src/$dir/dependency.js"
+    done
+    test "$("$bin/rg" --no-filename example src)" = '  Example()'
+    touch "$out"
+  '';
   install = pkgs.runCommand "install" { } ''
     bash ${./tests/install.sh} ${src}
     touch "$out"

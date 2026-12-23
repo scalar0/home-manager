@@ -181,6 +181,11 @@ Home Manager runs the [Claude Code installer](nix/installers.nix) when `~/.local
 An upgrade runs `claude update` on an existing installation. [Anthropic installation guide](https://code.claude.com/docs/en/setup)
 Home Manager runs the Codex installer when `~/.local/bin/codex` is missing or when you request an upgrade. [OpenAI installation guide](https://github.com/openai/codex#installing-and-running-codex-cli)
 
+Use `fd` to find files, `rg` for text, `ast-grep` for syntax-aware searches and `hyperfine` to benchmark commands.
+The [ripgrep defaults](nix/files/ripgreprc) include hidden files, use smart case and skip `.git`, `node_modules` and `.venv`.
+Ripgrep chooses its own I/O strategy, can search in parallel and preserves indentation.
+Pass `--sort path` when you need stable output order.
+
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
 
