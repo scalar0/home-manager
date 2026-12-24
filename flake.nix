@@ -103,7 +103,7 @@
         import ./nix/checks.nix {
           pkgs = packagesFor.${system};
           inherit vcs testVcs;
-          testGit = (mkHome (profilesFor system).${system} testVcs).config.xdg.configFile."git/config".source;
+          testHome = (mkHome (profilesFor system).${system} testVcs).config;
           inherit (home) activationPackage;
           inherit (home.config.home) homeDirectory;
           nativeHome = homes.${system}.activationPackage;

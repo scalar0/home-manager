@@ -3,7 +3,7 @@
   src,
   vcs,
   testVcs,
-  testGit,
+  testHome,
   activationPackage,
   nativeHome,
   headlessHomes,
@@ -16,6 +16,22 @@ let
     if vcs.enable then (builtins.head vcs.git.includes).path else "${fallback}/identities.gitconfig";
 in
 {
+  github =
+    let
+      wrapper = import ./gh.nix {
+        inherit pkgs;
+        vcs = testVcs;
+        op = "op.exe";
+        gh = "test-gh";
+      };
+    in
+    pkgs.runCommand "github-auth" { } ''
+      export HOME="$TMPDIR"
+      ${testHome.home.path}/bin/gh --version
+      test -s ${testHome.home.path}/share/bash-completion/completions/gh.bash
+      bash ${./tests/gh.sh} ${wrapper}/bin/gh
+      touch "$out"
+    '';
   provision =
     pkgs.runCommand "provision-test"
       {
@@ -27,7 +43,9 @@ in
         fixture = pkgs.writeText "test-vcs.json" (builtins.toJSON (testVcs.public // { enable = true; }));
       }
       ''
-        bash ${./tests/provision.sh} ${apps.provision.program} ${./provision.py} ${testGit} ${pkgs.stdenv.hostPlatform.system}
+        bash ${./tests/provision.sh} ${apps.provision.program} ${./provision.py} ${
+          testHome.xdg.configFile."git/config".source
+        } ${pkgs.stdenv.hostPlatform.system}
         touch "$out"
       '';
   home = activationPackage;

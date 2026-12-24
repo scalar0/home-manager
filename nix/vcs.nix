@@ -53,6 +53,7 @@ assert lib.assertMsg (
 ) "GitHub aliases and organizations must be unique.";
 {
   inherit (cfg) enable defaultIdentity;
+  tokens = lib.mapAttrs (_: a: a.token) identities;
   git = {
     includes = [
       { path = path defaultIdentity; }
