@@ -92,18 +92,20 @@ Run these commands from the checkout, normally `~/.config/home-manager`.
 The Nix apps read the saved profile and work independently of the installer.
 Nix reads files tracked by Git, so run `git add` on new files before a switch.
 
-| Command                                    | Action                                                   |
-| ------------------------------------------ | -------------------------------------------------------- |
-| `nix run .#switch`                         | Apply the locked configuration for the saved profile.    |
-| `nix run .#switch -- --dry-run`            | Preview activation without changing the saved profile.   |
-| `nix run .#update`                         | Refresh both agent releases and the flake inputs.        |
-| `nix run .#update -- --agents`             | Refresh both agents and leave `flake.lock` unchanged.    |
-| `nix flake update`                         | Refresh only the flake inputs.                           |
-| `nix run .#upgrade`                        | Refresh both locks and apply the saved profile.          |
-| `nix run .#upgrade -- --agents`            | Refresh only the agent pins and apply the saved profile. |
-| `nix fmt`                                  | Format the source files.                                 |
-| `nix flake check`                          | Build and test the profiles for the local Nix system.    |
-| `nix flake check --all-systems --no-build` | Evaluate all profiles.                                   |
+| Command                                    | Action                                                      |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `nix run .#switch`                         | Apply the locked configuration for the saved profile.       |
+| `nix run .#switch -- --dry-run`            | Preview activation without changing the saved profile.      |
+| `nix run .#provision -- --dry-run`         | Preview managed identity paths without accessing 1Password. |
+| `nix run .#provision`                      | Refresh Git metadata and SSH public keys.                   |
+| `nix run .#update`                         | Refresh both agent releases and the flake inputs.           |
+| `nix run .#update -- --agents`             | Refresh both agents and leave `flake.lock` unchanged.       |
+| `nix flake update`                         | Refresh only the flake inputs.                              |
+| `nix run .#upgrade`                        | Refresh both locks and apply the saved profile.             |
+| `nix run .#upgrade -- --agents`            | Refresh only the agent pins and apply the saved profile.    |
+| `nix fmt`                                  | Format the source files.                                    |
+| `nix flake check`                          | Build and test the profiles for the local Nix system.       |
+| `nix flake check --all-systems --no-build` | Evaluate all profiles.                                      |
 
 To change profiles or migrate an existing installation without a saved profile, pass a full profile name to the switch app.
 For example, on x86_64 Linux run `nix run .#switch -- --profile x86_64-linux-headless`.
@@ -121,8 +123,8 @@ Native Linux and macOS keep their usual temporary directories.
 Home Manager installs the [portable settings](nix/files/git/config), [profile settings](nix/modules/git.nix) and [commit template](nix/files/git/.gitcommit) in `~/.config/git` on every host.
 Git reads your existing `~/.gitconfig` last.
 The desktop config enables SSH commit signing and uses `code --wait` as the editor.
-Set your identity and any signing key in `~/.config/git/identities.gitconfig` on native and headless hosts.
-Desktop WSL2 reads the private Windows identity file described below.
+If you keep manual identities, set your identity and any signing key in `~/.config/git/identities.gitconfig` on native and headless hosts.
+Desktop WSL2 reads the private Windows identity file described below until you enable provisioning.
 Override the editor in `~/.gitconfig` if needed.
 
 ### 1Password authentication and signing on desktop hosts
@@ -157,10 +159,48 @@ Other SSH clients keep their existing settings.
 If your desktop app lives elsewhere, override `gpg.ssh.program` in your native `~/.gitconfig`.
 Check the effective settings with `git config --show-origin --get core.sshCommand` and `git config --show-origin --get gpg.ssh.program`.
 
+### Provision identities from 1Password
+
+The example [identity configuration](nix/identities.nix) is disabled.
+You can keep your current Git identity files unchanged.
+For managed identities, follow these steps.
+
+1. Replace the examples with your own references in the VCS vault.
+   The Git item must have public `name` and `email` fields.
+   Use only SSH `public key` fields for authentication and signing.
+   The two keys can be the same.
+   Never put a field value in Nix.
+   Vault names, item names and organization names will be visible in the checkout and store.
+2. Set `enable = true` and run `nix run .#switch`.
+   No activation step queries 1Password.
+   On headless hosts, sign in with `eval "$(op signin)"` and supply the matching key through your SSH agent.
+3. Run `nix run .#provision -- --dry-run`.
+   If an SSH config already exists, put `Include hm-vcs.conf` before its first directive.
+   Otherwise provisioning creates the include.
+4. Run `nix run .#provision` and approve 1Password access.
+   Repeat this command after changing public fields or rotating keys.
+   Review `git config --show-origin --get user.email` and `git remote get-url origin` inside a repository.
+
+Git reads local `~/.config/git/hm-<identity>.gitconfig` files and uses the default account unless a remote matches another account.
+The example matches `git@github-work:owner/repo` and canonical SSH or HTTPS URLs under `example-org/`.
+Git rewrites canonical SSH URLs for those organizations to select the matching SSH key, including during clone.
+HTTPS retains its original transport.
+Use the exact configured capitalization for organization names.
+Check repositories with multiple remotes or local overrides before committing.
+
+Provisioning writes `~/.ssh/hm-vcs.conf` and public `hm-*.pub` files with restricted permissions.
+Desktop WSL2 uses `op.exe` and the Windows user profile for SSH files.
+Git metadata stays in Linux.
+Windows ACLs govern files on mounted drives.
+Headless WSL2 uses Linux paths and `op`.
+Provisioning refuses unmanaged destinations and stages replacements only after validating all fields.
+Disabling it and switching restores manual Git includes.
+Remove the SSH include and obsolete generated files yourself after checking the paths.
+
 ### Windows and desktop WSL2
 
 WSL2 owns its Linux Git configuration.
-Desktop WSL2 includes `/mnt/c/Users/me/.config/git/identities.gitconfig` to reuse your Windows identity and signing key.
+By default, desktop WSL2 includes `/mnt/c/Users/me/.config/git/identities.gitconfig` to reuse your Windows identity and signing key.
 If your Windows account uses another path, adjust `windowsGit` in the [Git module](nix/modules/git.nix).
 Use relative paths such as `gh.scalar0.gitconfig` for sibling files included by the Windows identity file.
 Git resolves `~` against the Linux home when running under WSL2.

@@ -1,6 +1,12 @@
-{ pkgs, profiles }:
+{
+  pkgs,
+  profiles,
+  vcs,
+}:
 let
   inherit (pkgs) lib;
+  public = pkgs.writeText "vcs.json" (builtins.toJSON (vcs.public // { inherit (vcs) enable; }));
+  launchers = import ./launchers.nix { inherit pkgs; };
   app = name: description: text: {
     type = "app";
     meta = { inherit description; };
@@ -73,6 +79,25 @@ in
       fi
       printf 'Applying %s from %s\n' "$profile" "$HM_CHECKOUT"
       exec nix run .#home-manager -- switch -b pre-hm --impure --flake ".#$profile" "$@"
+    ''
+  );
+
+  provision = app "provision" "Provision public Git and SSH identities from 1Password" (
+    "profile=\n"
+    + selectProfile
+    + ''
+      export PATH=${
+        lib.makeBinPath [
+          pkgs.git
+          pkgs.openssh
+        ]
+      }:$PATH
+      case $profile in
+        *-wsl2) op=op.exe ;;
+        *-linux) op=${launchers.desktopOp}/bin/op ;;
+        *) op=${pkgs._1password-cli}/bin/op ;;
+      esac
+      exec ${pkgs.python3}/bin/python3 -I ${./provision.py} ${public} "$profile" "$op" "$@"
     ''
   );
 
