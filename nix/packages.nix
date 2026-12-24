@@ -2,10 +2,20 @@
 {
   pkgs,
   profile,
+  vcs,
 }:
 let
   agents = import ./agent-packages.nix { inherit pkgs; };
   launchers = import ./launchers.nix { inherit pkgs; };
+  cli =
+    if pkgs.stdenv.hostPlatform.isLinux && !profile.wsl2 && !profile.headless then
+      launchers.desktopOp
+    else
+      pkgs._1password-cli;
+  github = import ./gh.nix {
+    inherit pkgs vcs;
+    op = if profile.windowsIntegration then "op.exe" else "${cli}/bin/op";
+  };
 in
 with pkgs;
 [
@@ -18,13 +28,8 @@ with pkgs;
   hyperfine
   xan
   git-lfs
-  gh
-  (
-    if stdenv.hostPlatform.isLinux && !profile.wsl2 && !profile.headless then
-      launchers.desktopOp
-    else
-      _1password-cli
-  )
+  (if vcs.enable then github else gh)
+  cli
   nix
   jq
   rtk

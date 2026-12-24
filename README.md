@@ -197,6 +197,25 @@ Provisioning refuses unmanaged destinations and stages replacements only after v
 Disabling it and switching restores manual Git includes.
 Remove the SSH include and obsolete generated files yourself after checking the paths.
 
+### Use GitHub CLI with 1Password
+
+With managed identities enabled, store each GitHub token in the referenced `token` field.
+Use fine-grained tokens with only the required repository permissions.
+Run `nix run .#switch` after changing references.
+Rotating a token in the vault takes effect on the next authenticated invocation.
+
+Run `gh api user --jq .login` to check the default account.
+Run `GH_IDENTITY=work gh api user --jq .login` to check the work account.
+Git chooses commit identities by remote URL.
+GitHub CLI uses `GH_IDENTITY` or the configured default, including when an agent calls it.
+
+The launcher reads one field with `op read` or Windows `op.exe read` and passes `GH_TOKEN` to the GitHub CLI process.
+A failed read or unknown account stops the command.
+The launcher accepts plain `gh auth status` and blocks other direct `gh auth` commands.
+Use 1Password to change credentials.
+Version, help and completion commands skip vault access.
+Review [the security limits](SECURITY.md) before running extensions or agent commands.
+
 ### Windows and desktop WSL2
 
 WSL2 owns its Linux Git configuration.

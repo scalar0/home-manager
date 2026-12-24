@@ -2,6 +2,7 @@
   config,
   pkgs,
   profile,
+  vcs,
   ...
 }:
 let
@@ -20,7 +21,7 @@ in
   home.username = if user == "" then "user" else user;
   home.homeDirectory = if home == "" then "${homeRoot}/${config.home.username}" else home;
   home.stateVersion = "26.05";
-  home.packages = import ./packages.nix { inherit pkgs profile; };
+  home.packages = import ./packages.nix { inherit pkgs profile vcs; };
   programs.home-manager.enable = true;
   nix.package = pkgs.nix;
   nix.settings.experimental-features = [

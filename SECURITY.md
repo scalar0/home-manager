@@ -17,6 +17,20 @@ It did not cover Git history, live accounts, machines or backups.
 | Medium | Claude had Langfuse tracing and image capture enabled. Codex enabled tracing and prompt logging with no active OTEL trace exporter. | Tracing plugins, prompt logging and image capture now default off. Other analytics and local transcripts remain. Never paste secrets into prompts or tool arguments.                                     |
 | Medium | The installer downloads mutable scripts. Plugins, private rules and Windows tools on PATH cross additional trust boundaries.        | Review a pinned checkout, verify the paths of Windows executables and review plugin updates and rules. The WSL package scan excludes the native desktop app and does not scan secrets.                   |
 
+## Managed GitHub access
+
+The managed GitHub launcher uses one short-lived process environment for each command.
+It does not shorten the lifetime of the underlying token.
+It overrides inherited GitHub tokens and clears 1Password session and service account variables before handing the token to GitHub CLI.
+Provisioning never reads the token field.
+Protect the references and ensure that fields labeled name and email contain only public metadata.
+
+Credentials remain accessible to the GitHub CLI process, its children and potentially other same-user processes.
+The launcher is not a sandbox.
+An extension, alias or command can still print, transmit or save the token.
+Review agents and extensions with the same care as scripts running under your own account.
+With the example configuration disabled, GitHub CLI keeps its original authentication behavior.
+
 ## Desktop migration
 
 1. Check for old `~/.codex/auth.json`, `~/.codex/.credentials.json`, `~/.claude/.credentials.json`, `~/.config/gh/hosts.yml` and `~/.git-credentials`.
