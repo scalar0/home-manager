@@ -1,9 +1,13 @@
 # shellcheck shell=bash
-# Activation scripts source this file. Home Manager supplies run and warnEcho.
+# Activation scripts source this file. Home Manager supplies run, errorEcho and warnEcho.
 
 # Make destination a symbolic link to source, and keep any data that is in its place.
 ensureLink() {
   local source=$1 destination=$2 backup
+  if [[ ! -f $source ]]; then
+    errorEcho "Agent settings file $source does not exist."
+    return 1
+  fi
   if [[ -L $destination ]]; then
     if [[ $(readlink -- "$destination") == "$source" ]]; then
       return 0

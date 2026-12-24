@@ -60,6 +60,11 @@
   profiles = pkgs.runCommand "profiles" { } (
     ''
       native=${nativeHome}/home-files
+      bin=${nativeHome}/home-path/bin
+      test -x "$bin/op"
+      test -x "$bin/1password-mcp"
+      ${pkgs.remarshal}/bin/toml2json ${./files/codex/config.toml} | ${pkgs.jq}/bin/jq -e '
+        .cli_auth_credentials_store == "keyring" and .mcp_oauth_credentials_store == "keyring"'
       # Check the effective settings with Git, including quoting of the macOS socket.
       readGit() { ${pkgs.git}/bin/git config --file "$native/.config/git/config" "$1"; }
       test "$(readGit gpg.format)" = ssh
@@ -67,10 +72,13 @@
       test "$(readGit include.path)" = '~/.config/git/identities.gitconfig'
       if [[ ${pkgs.stdenv.hostPlatform.system} == aarch64-darwin ]]; then
         socket='~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock'
-        test "$(readGit gpg.ssh.program)" = /Applications/1Password.app/Contents/MacOS/op-ssh-sign
+        test "$(readGit gpg.ssh.program)" = "${homeDirectory}/Applications/Home Manager Apps/1Password.app/Contents/MacOS/op-ssh-sign"
+        test -x ${nativeHome}/home-path/Applications/1Password.app/Contents/MacOS/op-ssh-sign
       else
         socket='~/.1password/agent.sock'
-        test "$(readGit gpg.ssh.program)" = /opt/1Password/op-ssh-sign
+        test "$(readGit gpg.ssh.program)" = ${pkgs._1password-gui}/bin/op-ssh-sign
+        test -x "$bin/op-ssh-sign"
+        test -x "$bin/1password"
       fi
       test "$(readGit core.sshCommand)" = "${pkgs.openssh}/bin/ssh -o 'IdentityAgent=\"$socket\"'"
       grep -Fq "$socket" ${nativeHome}/activate
@@ -81,10 +89,16 @@
     ''
     + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
       wsl=${activationPackage}/home-files
-      cmp ${./files/git/wsl.gitconfig} "$wsl/.gitconfig"
-      test "$(${pkgs.git}/bin/git config --file "$wsl/.gitconfig" gpg.ssh.program)" = op-ssh-sign-wsl.exe
+      readWslGit() { ${pkgs.git}/bin/git config --file "$wsl/.config/git/config" "$1"; }
+      test "$(readWslGit gpg.ssh.program)" = op-ssh-sign-wsl.exe
+      test "$(readWslGit include.path)" = /mnt/c/Users/me/.config/git/identities.gitconfig
+      test "$(readWslGit core.sshCommand)" = /mnt/c/Windows/System32/OpenSSH/ssh.exe
+      test "$(readWslGit commit.gpgsign)" = true
+      test "$(readWslGit merge.mergiraf.name)" = mergiraf
+      grep -q 'merge=mergiraf' "$wsl/.config/git/attributes"
       cmp ${./files/sshd_config} "$wsl/.ssh/sshd_config"
-      test ! -e "$wsl/.config/git/config"
+      cmp ${./files/git/.gitcommit} "$wsl/.config/git/.gitcommit"
+      test ! -e "$wsl/.gitconfig"
       grep -q '/mnt/c/Windows/System32/OpenSSH/ssh.exe' ${activationPackage}/activate
     ''
     + ''
@@ -109,7 +123,7 @@
         cd ${src}
         find . -name "*.nix" -exec nixfmt --check {} +
         statix check .
-        shellcheck install.sh nix/update.sh nix/tests/*.sh
+        shellcheck install.sh nix/update.sh nix/tests/*.sh nix/files/migrate-git.sh
         deadnix --fail .
         shellcheck --shell bash --severity error ${activationPackage}/activate
         toml2json nix/files/codex/config.toml >/dev/null
@@ -118,6 +132,10 @@
       '';
   shell-path = pkgs.runCommand "shell-path" { nativeBuildInputs = [ pkgs.bashInteractive ]; } ''
     bash ${./tests/shell-path.sh} ${activationPackage}/home-files/.bashrc ${homeDirectory}/.nix-profile/bin
+    touch "$out"
+  '';
+  migrate-git = pkgs.runCommand "migrate-git" { } ''
+    bash ${./tests/migrate-git.sh} ${./files/migrate-git.sh}
     touch "$out"
   '';
   ensure-link = pkgs.runCommand "ensure-link" { } ''
@@ -139,6 +157,9 @@
     test -x ${generation}/home-path/bin/op
     test -x ${generation}/home-path/bin/ssh
     test ! -e ${generation}/home-path/bin/1password-mcp
+    test ! -e ${generation}/home-path/bin/1password
+    test ! -e ${generation}/home-path/Applications/1Password.app
+    test ! -L "$files/.local/bin/1password-mcp"
     test ! -e "$files/.gitconfig"
     gitConfig="$files/.config/git/config"
     test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = '~/.config/git/identities.gitconfig'
@@ -146,9 +167,12 @@
     if grep -Eq '^(core\.(sshcommand|editor)|commit\.gpgsign|gpg\.ssh\.program|diff\.(tool|guitool))$' keys; then
       exit 1
     fi
-    ${pkgs.remarshal}/bin/toml2json "$files/.codex/config.toml" > codex.json
-    ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false' codex.json
-    if grep -Eq 'IdentityAgent|/mnt/c/|op-ssh-sign' ${generation}/activate; then exit 1; fi
+    test ! -L "$files/.codex/config.toml"
+    ${pkgs.remarshal}/bin/toml2json ${generation}/codex-headless.toml > codex.json
+    ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false and .cli_auth_credentials_store == "file"' codex.json
+    # The migration guard can recognize the old Windows directory on headless WSL.
+    if grep -Eq 'IdentityAgent|ssh[.]exe|op-ssh-sign' ${generation}/activate; then exit 1; fi
+    if grep -Fq /mnt/c/ "$gitConfig"; then exit 1; fi
     touch "$out"
   ''
 ) headlessHomes

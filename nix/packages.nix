@@ -1,8 +1,7 @@
 # Packages for host maintenance and standalone tasks. Each project supplies its development tools.
 {
   pkgs,
-  windowsIntegration,
-  headless,
+  profile,
 }:
 let
   agents = import ./agent-packages.nix { inherit pkgs; };
@@ -18,10 +17,14 @@ with pkgs;
   agents.codex
   hyperfine
   xan
-  git
   git-lfs
   gh
-  _1password-cli
+  (
+    if stdenv.hostPlatform.isLinux && !profile.wsl2 && !profile.headless then
+      launchers.desktopOp
+    else
+      _1password-cli
+  )
   nix
   jq
   rtk
@@ -33,5 +36,8 @@ with pkgs;
   htop
   zstd
 ]
-++ lib.optional windowsIntegration launchers.onePasswordMcp
-++ lib.optional headless openssh
+++ lib.optionals (!profile.wsl2 && !profile.headless) [
+  _1password-gui
+  launchers.onePasswordMcp
+]
+++ lib.optional profile.headless openssh

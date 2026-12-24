@@ -18,9 +18,24 @@ let
   aspectLauncherVersion = "2026.47.12";
 in
 {
-  onePasswordMcp = pkgs.writeShellScriptBin "1password-mcp" ''
-    exec 1password-mcp.exe "$@"
+  # Home Manager puts its profile before the system's setgid CLI on PATH.
+  desktopOp = pkgs.writeShellScriptBin "op" ''
+    for cli in /run/wrappers/bin/op /usr/bin/op /usr/local/bin/op; do
+      if [[ -x $cli && -g $cli ]]; then exec "$cli" "$@"; fi
+    done
+    exec ${pkgs._1password-cli}/bin/op "$@"
   '';
+  # Nixpkgs ships the MCP server inside the signed application bundle.
+  onePasswordMcp =
+    let
+      app =
+        if hostPlatform.isDarwin then "Applications/1Password.app/Contents/MacOS" else "share/1password";
+    in
+    runCommand "1password-mcp" { } ''
+      mkdir -p "$out/bin"
+      ln -s ${pkgs._1password-gui}/${app}/1password-mcp "$out/bin/1password-mcp"
+      test -x "$out/bin/1password-mcp"
+    '';
   bazel = runCommand "bazel" { } ''
     mkdir -p "$out/bin"
     ln -s ${lib.getExe bazelisk} "$out/bin/bazel"

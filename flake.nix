@@ -29,66 +29,48 @@
           config.allowUnfreePredicate =
             pkg:
             builtins.elem (lib.getName pkg) [
+              "1password"
               "1password-cli"
               "claude-code"
             ];
         }
       );
 
-      # Pure checks use a placeholder account because getEnv returns empty strings.
-      fromEnv =
-        key: fallback:
-        let
-          value = builtins.getEnv key;
-        in
-        if value == "" then fallback else value;
       profilesFor =
         system:
         let
-          variants = name: wsl2: {
-            ${name} = {
-              inherit system wsl2;
-              headless = false;
+          variant =
+            { wsl2, headless }:
+            let
+              name = system + lib.optionalString wsl2 "-wsl2" + lib.optionalString headless "-headless";
+            in
+            lib.nameValuePair name {
+              inherit
+                name
+                system
+                wsl2
+                headless
+                ;
+              windowsIntegration = wsl2 && !headless;
             };
-            "${name}-headless" = {
-              inherit system wsl2;
-              headless = true;
-            };
-          };
         in
-        variants system false // lib.optionalAttrs (lib.elem system linux) (variants "${system}-wsl2" true);
-      mkHome =
-        profile:
-        {
-          system,
-          wsl2,
-          headless,
-        }:
-        let
-          pkgs = packagesFor.${system};
-          homeRoot = if pkgs.stdenv.hostPlatform.isDarwin then "/Users" else "/home";
-          windowsIntegration = wsl2 && !headless;
-          account = rec {
-            username = fromEnv "USER" "user";
-            homeDirectory = fromEnv "HOME" "${homeRoot}/${username}";
-            checkout = fromEnv "HM_CHECKOUT" "${homeDirectory}/.config/home-manager";
-          };
-        in
+        builtins.listToAttrs (
+          lib.mapCartesianProduct variant {
+            wsl2 = [ false ] ++ lib.optional (lib.elem system linux) true;
+            headless = [
+              false
+              true
+            ];
+          }
+        );
+      homes = lib.mapAttrs (
+        _: profile:
         home-manager.lib.homeManagerConfiguration {
-          inherit pkgs;
-          extraSpecialArgs = {
-            inherit
-              account
-              profile
-              wsl2
-              headless
-              windowsIntegration
-              ;
-            packages = import ./nix/packages.nix { inherit pkgs windowsIntegration headless; };
-          };
-          modules = [ ./nix/home.nix ] ++ lib.optional wsl2 ./nix/modules/wsl2.nix;
-        };
-      homes = lib.mapAttrs mkHome (lib.mergeAttrsList (map profilesFor systems));
+          pkgs = packagesFor.${profile.system};
+          extraSpecialArgs = { inherit profile; };
+          modules = [ ./nix/home.nix ] ++ lib.optional profile.wsl2 ./nix/modules/wsl2.nix;
+        }
+      ) (lib.mergeAttrsList (map profilesFor systems));
       apps = forEachSystem (
         system:
         import ./nix/apps.nix {

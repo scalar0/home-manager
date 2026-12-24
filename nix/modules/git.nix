@@ -1,86 +1,68 @@
 {
-  env,
-  lib,
+  config,
   pkgs,
-  headless,
-  windowsIntegration,
+  lib,
+  profile,
   ...
 }:
 let
-  # Scope 1Password to Git. OpenSSH needs the inner quotes around the macOS path.
-  onePassword =
-    if pkgs.stdenv.hostPlatform.isDarwin then
-      {
-        socket = "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock";
-        signer = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign";
-      }
+  inherit (profile) windowsIntegration headless;
+  windowsGit = "/mnt/c/Users/me/.config/git";
+  identities = if windowsIntegration then windowsGit else "~/.config/git";
+  darwin = pkgs.stdenv.hostPlatform.isDarwin;
+  socket =
+    if darwin then
+      "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
     else
-      {
-        socket = "~/.1password/agent.sock";
-        signer = "/opt/1Password/op-ssh-sign";
-      };
-  gitSsh =
-    if headless then
-      "${pkgs.openssh}/bin/ssh"
-    else if windowsIntegration then
-      "/mnt/c/Windows/System32/OpenSSH/ssh.exe"
+      "~/.1password/agent.sock";
+  signer =
+    if darwin then
+      "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}/1Password.app/Contents/MacOS/op-ssh-sign"
     else
-      lib.escapeShellArgs [
-        "${pkgs.openssh}/bin/ssh"
-        "-o"
-        "IdentityAgent=\"${onePassword.socket}\""
-      ];
+      "${pkgs._1password-gui}/bin/op-ssh-sign";
 in
 {
-  _module.args.gitSsh = gitSsh;
-
-  home.file =
-    if windowsIntegration then
-      {
-        # WSL overrides on top of the shared Windows ~/.config/git/config. Home Manager's
-        # programs.git would write ~/.config/git/config, which is inside the Windows directory.
-        ".gitconfig".source = ../files/git/wsl.gitconfig;
-        ".gitattributes".source = pkgs.runCommand "mergiraf-gitattributes" { } ''
-          ${pkgs.mergiraf}/bin/mergiraf languages --gitattributes > "$out"
-        '';
-      }
-    else
-      {
-        ".config/git/config" =
-          if headless then
-            {
-              # Keep the shared identity include and let the user's SSH agent handle keys.
-              source = pkgs.runCommand "headless-gitconfig" { nativeBuildInputs = [ pkgs.git ]; } ''
-                cat ${../files/git/config} > config
-                git config --file config --unset commit.gpgsign
-                git config --file config --unset core.editor
-                git config --file config --remove-section diff
-                mv config "$out"
-              '';
-            }
+  programs.git = {
+    enable = true;
+    includes = [ { path = "${identities}/identities.gitconfig"; } ];
+    settings =
+      lib.optionalAttrs (!headless) {
+        commit.gpgsign = true;
+        core.editor = "code --wait";
+        diff.tool = "vscode";
+        diff.guitool = "vscode";
+        gpg.ssh.program = if windowsIntegration then "op-ssh-sign-wsl.exe" else signer;
+        # Keep the inner quotes around the macOS socket path for OpenSSH.
+        core.sshCommand =
+          if windowsIntegration then
+            "/mnt/c/Windows/System32/OpenSSH/ssh.exe"
           else
-            {
-              text =
-                lib.generators.toGitINI {
-                  core.sshCommand = gitSsh;
-                  gpg.ssh.program = onePassword.signer;
-                }
-                + "\n"
-                + builtins.readFile ../files/git/config;
-            };
-        ".config/git/.gitcommit".source = ../files/git/.gitcommit;
+            lib.escapeShellArgs [
+              "${pkgs.openssh}/bin/ssh"
+              "-o"
+              "IdentityAgent=\"${socket}\""
+            ];
+      }
+      // lib.optionalAttrs windowsIntegration {
+        merge.mergiraf = {
+          name = "mergiraf";
+          driver = "${lib.getExe pkgs.mergiraf} merge --git %O %A %B -s %S -x %X -y %Y -p %P -l %L";
+        };
       };
+  };
 
-  home.activation.windowsGit = lib.mkIf windowsIntegration (
-    lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      source ${../files/ensure-link.sh}
-      target=/mnt/c/Users/me/.config/git
-      if [[ -d $target ]]; then
-        ensureLink "$target" ${lib.escapeShellArg "${env.home}/.config/git"}
-      else
-        warnEcho "Skipped the Git config link. The Windows directory $target does not exist."
-      fi
-      unset -f ensureLink
-    ''
-  );
+  xdg.configFile = {
+    "git/config".text = lib.mkBefore (builtins.readFile ../files/git/config);
+    "git/.gitcommit".source = ../files/git/.gitcommit;
+    # Restrict the driver to formats Mergiraf understands.
+    "git/attributes" = lib.mkIf windowsIntegration {
+      source = pkgs.runCommand "mergiraf-gitattributes" { } ''
+        ${lib.getExe pkgs.mergiraf} languages --gitattributes > "$out"
+      '';
+    };
+  };
+
+  home.activation.gitDirectory = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
+    source ${../files/migrate-git.sh} ${lib.escapeShellArg (lib.optionalString profile.wsl2 windowsGit)}
+  '';
 }

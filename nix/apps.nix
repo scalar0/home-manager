@@ -37,11 +37,6 @@ let
         exit 2
         ;;
     esac
-    # A previous WSL2 generation may have linked this directory into Windows.
-    if [[ $profile != *-wsl2 && -L $HOME/.config/git && $(readlink "$HOME/.config/git") == /mnt/* ]]; then
-      echo "Git settings point into Windows. Move the link before using local Git settings." >&2
-      exit 2
-    fi
   '';
 in
 {
@@ -68,6 +63,14 @@ in
     ''
     + selectProfile
     + ''
+      unset HM_WINDOWS_MCP
+      if [[ $profile == *-wsl2 ]]; then
+        if HM_WINDOWS_MCP=$(type -P 1password-mcp.exe) && [[ $HM_WINDOWS_MCP == /mnt/* ]]; then
+          export HM_WINDOWS_MCP
+        else
+          echo "Windows 1password-mcp.exe unavailable on PATH. Skipping the MCP link." >&2
+        fi
+      fi
       printf 'Applying %s from %s\n' "$profile" "$HM_CHECKOUT"
       exec nix run .#home-manager -- switch -b pre-hm --impure --flake ".#$profile" "$@"
     ''

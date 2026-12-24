@@ -16,6 +16,7 @@ printf '#!%s\n' "$(command -v bash)" >bin/nix
 cat >>bin/nix <<'STUB'
 set -eu
 [[ $HM_CHECKOUT == "$PWD" ]]
+[[ ${HM_WINDOWS_MCP-} == "${EXPECT_MCP-}" ]]
 echo "$*" >>"$LOG"
 if [[ $2 == .#update && ${FAIL_UPDATE-} == yes ]]; then exit 1; fi
 STUB
@@ -60,7 +61,10 @@ if FAIL_UPDATE=yes "$upgrade"; then exit 1; fi
 if [[ $system == *-linux ]]; then
   echo "$system-wsl2-headless" >.config/home-manager-profile
   expect "$apply$system-wsl2-headless" "$switch"
-  ln -s /mnt/c/Users/me/.config/git .config/git
-  reject "$switch"
   expect "$apply$system-wsl2" "$switch" --profile "$system-wsl2"
+  # Simulate the Windows mount without writing outside the test home.
+  mkdir -p "mnt/Program Files"
+  touch "mnt/Program Files/1password-mcp.exe"
+  chmod +x "mnt/Program Files/1password-mcp.exe"
+  PATH="$PWD/mnt/Program Files:$PATH" HM_WINDOWS_MCP=/mnt/stale expect "$apply$system-wsl2" "$switch" --profile "$system-wsl2"
 fi

@@ -3,6 +3,7 @@ set -euo pipefail
 
 warnings=
 run() { "$@"; }
+errorEcho() { echo "$*" >&2; }
 warnEcho() { warnings+="$*"$'\n'; }
 fail() {
   echo "ensureLink: $*" >&2
@@ -13,7 +14,8 @@ source "$1"
 
 work=$(mktemp -d)
 cd "$work"
-mkdir source other
+touch source
+mkdir other
 expectLink() { [[ $(readlink -- "$1") == "$work/source" ]] || fail "$1 does not point to the source."; }
 
 ensureLink "$work/source" "$work/new/parent/link"
@@ -44,3 +46,13 @@ warnings=
 ensureLink "$work/source" "$work/full"
 [[ ! -L full && $(cat full/file) == data ]] || fail "a directory with files changed."
 [[ -n $warnings ]] || fail "a skipped link caused no warning."
+
+# Switching from a checkout to a generated configuration and back preserves both.
+echo desktop >source
+echo headless >generated
+ensureLink "$work/generated" "$work/new/parent/link"
+[[ $(cat new/parent/link) == headless ]]
+if ensureLink "$work/missing" "$work/new/parent/link"; then exit 1; fi
+[[ $(cat new/parent/link) == headless ]]
+ensureLink "$work/source" "$work/new/parent/link"
+[[ $(cat new/parent/link) == desktop && $(cat generated) == headless ]]
