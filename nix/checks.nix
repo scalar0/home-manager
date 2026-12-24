@@ -1,13 +1,35 @@
 {
   pkgs,
   src,
+  vcs,
+  testVcs,
+  testGit,
   activationPackage,
   nativeHome,
   headlessHomes,
   apps,
   homeDirectory,
 }:
+let
+  defaultInclude =
+    fallback:
+    if vcs.enable then (builtins.head vcs.git.includes).path else "${fallback}/identities.gitconfig";
+in
 {
+  provision =
+    pkgs.runCommand "provision-test"
+      {
+        nativeBuildInputs = [
+          pkgs.git
+          pkgs.openssh
+          pkgs.python3
+        ];
+        fixture = pkgs.writeText "test-vcs.json" (builtins.toJSON (testVcs.public // { enable = true; }));
+      }
+      ''
+        bash ${./tests/provision.sh} ${apps.provision.program} ${./provision.py} ${testGit} ${pkgs.stdenv.hostPlatform.system}
+        touch "$out"
+      '';
   home = activationPackage;
   agent-update = pkgs.runCommand "agent-update" { nativeBuildInputs = [ pkgs.jq ]; } ''
     bash ${./tests/agent-update.sh} ${apps.update.program} ${./agents.lock.json}
@@ -69,7 +91,7 @@
       readGit() { ${pkgs.git}/bin/git config --file "$native/.config/git/config" "$1"; }
       test "$(readGit gpg.format)" = ssh
       test "$(readGit commit.gpgsign)" = true
-      test "$(readGit include.path)" = '~/.config/git/identities.gitconfig'
+      test "$(readGit include.path)" = ${pkgs.lib.escapeShellArg (defaultInclude "~/.config/git")}
       if [[ ${pkgs.stdenv.hostPlatform.system} == aarch64-darwin ]]; then
         socket='~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock'
         test "$(readGit gpg.ssh.program)" = "${homeDirectory}/Applications/Home Manager Apps/1Password.app/Contents/MacOS/op-ssh-sign"
@@ -91,7 +113,7 @@
       wsl=${activationPackage}/home-files
       readWslGit() { ${pkgs.git}/bin/git config --file "$wsl/.config/git/config" "$1"; }
       test "$(readWslGit gpg.ssh.program)" = op-ssh-sign-wsl.exe
-      test "$(readWslGit include.path)" = /mnt/c/Users/me/.config/git/identities.gitconfig
+      test "$(readWslGit include.path)" = ${pkgs.lib.escapeShellArg (defaultInclude "/mnt/c/Users/me/.config/git")}
       test "$(readWslGit core.sshCommand)" = /mnt/c/Windows/System32/OpenSSH/ssh.exe
       test "$(readWslGit commit.gpgsign)" = true
       test "$(readWslGit merge.mergiraf.name)" = mergiraf
@@ -162,7 +184,7 @@
     test ! -L "$files/.local/bin/1password-mcp"
     test ! -e "$files/.gitconfig"
     gitConfig="$files/.config/git/config"
-    test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = '~/.config/git/identities.gitconfig'
+    test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = ${pkgs.lib.escapeShellArg (defaultInclude "~/.config/git")}
     ${pkgs.git}/bin/git --no-pager config --file "$gitConfig" --list --name-only > keys
     if grep -Eq '^(core\.(sshcommand|editor)|commit\.gpgsign|gpg\.ssh\.program|diff\.(tool|guitool))$' keys; then
       exit 1

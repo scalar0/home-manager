@@ -3,6 +3,7 @@
   pkgs,
   lib,
   profile,
+  vcs,
   ...
 }:
 let
@@ -24,9 +25,11 @@ in
 {
   programs.git = {
     enable = true;
-    includes = [ { path = "${identities}/identities.gitconfig"; } ];
+    includes =
+      if vcs.enable then vcs.git.includes else [ { path = "${identities}/identities.gitconfig"; } ];
     settings =
-      lib.optionalAttrs (!headless) {
+      lib.optionalAttrs vcs.enable vcs.git.settings
+      // lib.optionalAttrs (!headless) {
         commit.gpgsign = true;
         core.editor = "code --wait";
         diff.tool = "vscode";

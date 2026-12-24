@@ -63,18 +63,26 @@
             ];
           }
         );
-      homes = lib.mapAttrs (
-        _: profile:
+      vcs = import ./nix/vcs.nix { inherit lib; };
+      testVcs = import ./nix/tests/vcs.nix { inherit lib; };
+      mkHome =
+        profile: accounts:
         home-manager.lib.homeManagerConfiguration {
           pkgs = packagesFor.${profile.system};
-          extraSpecialArgs = { inherit profile; };
+          extraSpecialArgs = {
+            inherit profile;
+            vcs = accounts;
+          };
           modules = [ ./nix/home.nix ] ++ lib.optional profile.wsl2 ./nix/modules/wsl2.nix;
-        }
-      ) (lib.mergeAttrsList (map profilesFor systems));
+        };
+      homes = lib.mapAttrs (_: profile: mkHome profile vcs) (
+        lib.mergeAttrsList (map profilesFor systems)
+      );
       apps = forEachSystem (
         system:
         import ./nix/apps.nix {
           pkgs = packagesFor.${system};
+          inherit vcs;
           profiles = builtins.attrNames (profilesFor system);
         }
       );
@@ -94,6 +102,8 @@
         in
         import ./nix/checks.nix {
           pkgs = packagesFor.${system};
+          inherit vcs testVcs;
+          testGit = (mkHome (profilesFor system).${system} testVcs).config.xdg.configFile."git/config".source;
           inherit (home) activationPackage;
           inherit (home.config.home) homeDirectory;
           nativeHome = homes.${system}.activationPackage;
