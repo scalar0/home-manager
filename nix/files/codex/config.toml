@@ -125,7 +125,7 @@ default_permissions = "workspace-no-cloud"
 # Authentication & Login
 ################################################################################
 # Where to persist CLI login credentials: file (default) | keyring | auto
-cli_auth_credentials_store = "file"
+cli_auth_credentials_store = "keyring"
 
 # Base URL for ChatGPT auth flow (not OpenAI API).
 # chatgpt_base_url = "https://chatgpt.com/backend-api/"
@@ -140,7 +140,7 @@ cli_auth_credentials_store = "file"
 # forced_login_method = "chatgpt"
 
 # Preferred store for MCP OAuth credentials: auto (default) | file | keyring
-# mcp_oauth_credentials_store = "auto"
+mcp_oauth_credentials_store = "keyring"
 
 # Shared wait for optional MCP servers before building the initial tool catalog.
 # Default: 1000 ms. Set to 0 to wait for each server's startup_timeout_sec instead.
@@ -316,6 +316,9 @@ ignore_default_excludes = false
 [shell_environment_policy.filters]
 "AWS_*" = "exclude"
 "AZURE_*" = "exclude"
+"GH_TOKEN" = "exclude"
+"GITHUB_TOKEN" = "exclude"
+"OP_*" = "exclude"
 
 ################################################################################
 # Sandboxed networking settings
@@ -809,7 +812,7 @@ enabled = false
 enabled = false
 
 [plugins."tracing@codex-observability-plugin"]
-enabled = true
+enabled = false
 
 [plugins."mattpocock-skills@mattpocock"]
 enabled = true
@@ -986,7 +989,7 @@ source_type = "git"
 
 # tracestate = { acme = { region = "eu" } }
 # Include user prompt text in logs. Default: false
-log_user_prompt = true
+log_user_prompt = false
 
 # Environment label applied to telemetry. Default: "dev"
 environment = "dev"

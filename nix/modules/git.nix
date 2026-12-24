@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   lib,
   profile,
@@ -16,9 +17,9 @@ let
       "~/.1password/agent.sock";
   signer =
     if darwin then
-      "/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
+      "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}/1Password.app/Contents/MacOS/op-ssh-sign"
     else
-      "/opt/1Password/op-ssh-sign";
+      "${pkgs._1password-gui}/bin/op-ssh-sign";
 in
 {
   programs.git = {

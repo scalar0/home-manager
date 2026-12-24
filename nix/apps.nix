@@ -63,6 +63,14 @@ in
     ''
     + selectProfile
     + ''
+      unset HM_WINDOWS_MCP
+      if [[ $profile == *-wsl2 ]]; then
+        if HM_WINDOWS_MCP=$(type -P 1password-mcp.exe) && [[ $HM_WINDOWS_MCP == /mnt/* ]]; then
+          export HM_WINDOWS_MCP
+        else
+          echo "Windows 1password-mcp.exe unavailable on PATH. Skipping the MCP link." >&2
+        fi
+      fi
       printf 'Applying %s from %s\n' "$profile" "$HM_CHECKOUT"
       exec nix run .#home-manager -- switch -b pre-hm --impure --flake ".#$profile" "$@"
     ''

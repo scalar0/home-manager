@@ -16,7 +16,7 @@
   },
   "enabledPlugins": {
     "mattpocock-skills@mattpocock": true,
-    "langfuse-observability@langfuse-observability": true,
+    "langfuse-observability@langfuse-observability": false,
     "data@me": true,
     "dev@me": true,
     "meta@me": true,
@@ -52,7 +52,7 @@
         "CC_LANGFUSE_DEBUG": false,
         "CC_LANGFUSE_SKILL_TAGS": true,
         "CC_LANGFUSE_CAPTURE_SKILL_CONTENT": false,
-        "CC_LANGFUSE_CAPTURE_IMAGES": true
+        "CC_LANGFUSE_CAPTURE_IMAGES": false
       }
     }
   },

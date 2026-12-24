@@ -19,7 +19,12 @@ with pkgs;
   xan
   git-lfs
   gh
-  _1password-cli
+  (
+    if stdenv.hostPlatform.isLinux && !profile.wsl2 && !profile.headless then
+      launchers.desktopOp
+    else
+      _1password-cli
+  )
   nix
   jq
   rtk
@@ -31,5 +36,8 @@ with pkgs;
   htop
   zstd
 ]
-++ lib.optional profile.windowsIntegration launchers.onePasswordMcp
+++ lib.optionals (!profile.wsl2 && !profile.headless) [
+  _1password-gui
+  launchers.onePasswordMcp
+]
 ++ lib.optional profile.headless openssh

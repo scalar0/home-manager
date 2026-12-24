@@ -13,7 +13,11 @@ let
   instructions = config.lib.file.mkOutOfStoreSymlink "${root}/nix/files/agents/AGENTS.md";
   codexSettings = builtins.fromTOML (builtins.readFile ../files/codex/config.toml);
   headlessConfig = (pkgs.formats.toml { }).generate "codex-headless.toml" (
-    lib.recursiveUpdate codexSettings { plugins."1password@1password".enabled = false; }
+    lib.recursiveUpdate codexSettings {
+      plugins."1password@1password".enabled = false;
+      cli_auth_credentials_store = "file";
+      mcp_oauth_credentials_store = "auto";
+    }
   );
   rules = lib.escapeShellArg "${homeDirectory}/.codex/rules";
   gitSsh = config.programs.git.settings.core.sshCommand or "${pkgs.openssh}/bin/ssh";
@@ -30,6 +34,16 @@ in
   '';
 
   home.activation = {
+    checkCredentialFiles = lib.mkIf (!headless) (
+      lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+        for file in .codex/auth.json .codex/.credentials.json .claude/.credentials.json .git-credentials; do
+          if [[ -s "$HOME/$file" ]]; then
+            warnEcho "Review ~/$file for old credentials. See SECURITY.md before signing in."
+          fi
+        done
+      ''
+    );
+
     # Claude Code follows only the first symlink when it saves settings.
     agentSettingsLinks = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       source ${../files/ensure-link.sh}

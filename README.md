@@ -51,7 +51,7 @@ Home Manager backs up conflicting files with the suffix `.pre-hm`.
 Keep the checkout because the agent settings link to its files.
 
 Open a new Bash session after the switch.
-Run `gh auth login`, then sign in to `codex` and `claude`.
+Review [credential storage](SECURITY.md) before signing in, especially after migrating from a headless profile.
 Set up your private [Git identity](#git-config) before committing.
 
 ### Headless hosts
@@ -127,17 +127,30 @@ Override the editor in `~/.gitconfig` if needed.
 
 ### 1Password authentication and signing on desktop hosts
 
-Install the 1Password desktop app on the host and [enable its SSH agent](https://developer.1password.com/docs/ssh/agent/).
-For WSL2, install it on Windows.
+Home Manager installs the desktop app, `op` and `1password-mcp` on native Linux and Apple Silicon.
+On macOS, open `1Password.app` from `~/Applications/Home Manager Apps`.
+Grant App Management permission if macOS asks during activation.
+On Linux, open `1password` and check desktop integration with `op whoami`.
+Home Manager prefers an installed setgid CLI in `/run/wrappers/bin`, `/usr/bin` or `/usr/local/bin`.
+If the app cannot authenticate the Nix CLI, install the official system CLI or enable the NixOS modules `programs._1password` and `programs._1password-gui`.
+Home Manager cannot grant system privileges.
+
+On WSL2, install the app and CLI on Windows.
+Expose `op.exe`, `op-ssh-sign-wsl.exe` and `1password-mcp.exe` on the Windows PATH.
+The switch app links the mounted MCP executable at `~/.local/bin/1password-mcp`.
+If it is missing, fix PATH and switch again.
+Windows interop alone does not guarantee support for every MCP feature.
+
+Unlock the app and enable [the SSH agent](https://developer.1password.com/docs/ssh/agent/), CLI integration and MCP access.
 The `op` CLI alone cannot provide the agent or signer.
 Set `user.signingKey` to the **public** SSH key from 1Password in your private identity file.
 Keep the private key in 1Password.
 
-| Host  | Git SSH agent                                                      | Git signing program                                      |
-| ----- | ------------------------------------------------------------------ | -------------------------------------------------------- |
-| Linux | `~/.1password/agent.sock`                                          | `/opt/1Password/op-ssh-sign`                             |
-| macOS | `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock` | `/Applications/1Password.app/Contents/MacOS/op-ssh-sign` |
-| WSL2  | Windows OpenSSH and the Windows 1Password agent                    | `op-ssh-sign-wsl.exe` on PATH                            |
+| Host  | Git SSH agent                                                      | Git signing program                              |
+| ----- | ------------------------------------------------------------------ | ------------------------------------------------ |
+| Linux | `~/.1password/agent.sock`                                          | Nixpkgs `op-ssh-sign`                            |
+| macOS | `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock` | `op-ssh-sign` inside the Home Manager app bundle |
+| WSL2  | Windows OpenSSH and the Windows 1Password agent                    | `op-ssh-sign-wsl.exe` on PATH                    |
 
 On native hosts, Git uses OpenSSH's `IdentityAgent` option.
 Other SSH clients keep their existing settings.
@@ -256,7 +269,7 @@ If `~/.codex/rules` is missing, [activation](nix/modules/agents.nix) clones the 
 The default Codex permission profile denies sandboxed reads of the local and mounted Windows AWS and Azure directories.
 If the Windows profile path differs, update the two Windows deny rules in [the Codex config](nix/files/codex/config.toml).
 The Codex shell environment policy excludes inherited `AWS_*` and `AZURE_*` variables.
-Login credentials stay in `~/.claude` and `~/.codex` and never enter the repository.
+It also excludes `OP_*`, `GH_TOKEN` and `GITHUB_TOKEN`.
 
 Keep credentials out of tracked settings and Nix files.
 The Nix store gives read access to all local users.
