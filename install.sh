@@ -6,7 +6,7 @@ usage() {
 Usage: ./install.sh [--headless] [--target PROFILE] [--dry-run]
 
   Install Nix if missing, prepare the checkout and activate the first generation.
-  --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
+  --headless   Terminal only. WSL2 still uses 1Password for Windows.
   --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
                or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
   --dry-run    Preview activation. Nix and checkout setup still run.

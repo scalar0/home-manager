@@ -14,7 +14,7 @@ let
       pkgs._1password-cli;
   github = import ./gh.nix {
     inherit pkgs vcs;
-    op = if profile.windowsIntegration then "op.exe" else "${cli}/bin/op";
+    op = if profile.wsl2 then "op.exe" else "${cli}/bin/op";
   };
 in
 with pkgs;

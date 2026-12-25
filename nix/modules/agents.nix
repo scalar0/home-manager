@@ -7,7 +7,7 @@
 }:
 let
   inherit (config.home) homeDirectory;
-  inherit (profile) headless;
+  inherit (profile) hasDesktop;
   checkout = builtins.getEnv "HM_CHECKOUT";
   root = if checkout == "" then "${homeDirectory}/.config/home-manager" else checkout;
   instructions = config.lib.file.mkOutOfStoreSymlink "${root}/nix/files/agents/AGENTS.md";
@@ -16,7 +16,7 @@ let
     lib.recursiveUpdate codexSettings {
       plugins."1password@1password".enabled = false;
       cli_auth_credentials_store = "file";
-      mcp_oauth_credentials_store = "auto";
+      mcp_oauth_credentials_store = "file";
     }
   );
   rules = lib.escapeShellArg "${homeDirectory}/.codex/rules";
@@ -29,12 +29,24 @@ in
   };
 
   # One link owner across profiles avoids a collision with the writable desktop link.
-  home.extraBuilderCommands = lib.mkIf headless ''
+  home.extraBuilderCommands = lib.mkIf (!hasDesktop) ''
     ln -s ${headlessConfig} "$out/codex-headless.toml"
   '';
 
   home.activation = {
-    checkCredentialFiles = lib.mkIf (!headless) (
+    privateCredentialDirectories = lib.mkIf (!hasDesktop) (
+      lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
+        for dir in "$HOME/.codex" "$HOME/.claude" "$HOME/.config/gh"; do
+          if [[ -L $dir ]]; then
+            errorEcho "Refusing to set private credential permissions through a link at $dir."
+            exit 1
+          fi
+          run ${pkgs.coreutils}/bin/install -d -m 0700 "$dir"
+        done
+      ''
+    );
+
+    checkCredentialFiles = lib.mkIf hasDesktop (
       lib.hm.dag.entryBefore [ "writeBoundary" ] ''
         for file in .codex/auth.json .codex/.credentials.json .claude/.credentials.json .git-credentials; do
           if [[ -s "$HOME/$file" ]]; then
@@ -49,7 +61,7 @@ in
       source ${../files/ensure-link.sh}
       ensureLink ${lib.escapeShellArg "${root}/nix/files/claude/settings.json"} "$HOME/.claude/settings.json"
       ensureLink ${
-        if headless then
+        if !hasDesktop then
           ''"$newGenPath/codex-headless.toml"''
         else
           lib.escapeShellArg "${root}/nix/files/codex/config.toml"

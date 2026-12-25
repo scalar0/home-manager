@@ -66,7 +66,7 @@ ln -sf other "$HOME/.ssh/hm-work.pub"
 reject run
 test "$(cat "$HOME/.ssh/other")" = unmanaged
 
-# Desktop WSL uses Windows SSH and keeps Git metadata on the Linux side.
+# WSL uses Windows SSH and keeps Git metadata on the Linux side.
 export HOME="$TMPDIR/linux" WIN="$TMPDIR/Windows Profile"
 mkdir -p "$HOME" "$WIN"
 for tool in cmd.exe wslpath; do
@@ -75,6 +75,7 @@ for tool in cmd.exe wslpath; do
 done
 ln -s op "$TMPDIR/bin/op.exe"
 python3 -I "$script" "$fixture" x86_64-linux-wsl2 op.exe
+python3 -I "$script" "$fixture" x86_64-linux-wsl2-headless op.exe
 test -s "$WIN/.ssh/hm-work.pub"
 test -s "$HOME/.config/git/hm-work.gitconfig"
 test ! -e "$HOME/.ssh"

@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  profile,
   ...
 }:
 let
@@ -10,7 +9,7 @@ let
   tmp = "${config.home.homeDirectory}/.local/state/wsl-rootfs/tmp";
 in
 {
-  home.file.".local/bin/1password-mcp" = lib.mkIf (profile.windowsIntegration && mcp != "") {
+  home.file.".local/bin/1password-mcp" = lib.mkIf (mcp != "") {
     source = config.lib.file.mkOutOfStoreSymlink mcp;
   };
   home.file.".ssh/sshd_config".source = ../files/sshd_config;
