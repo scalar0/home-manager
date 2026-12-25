@@ -189,6 +189,13 @@ in
         touch "$out"
       '';
 }
+// pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+  wsl-keyring = pkgs.runCommand "wsl-keyring" { } ''
+    ${pkgs.dbus}/bin/dbus-run-session --dbus-daemon=${pkgs.dbus}/bin/dbus-daemon --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- \
+      bash ${./tests/keyring.sh} ${apps.unlock.program} ${pkgs.stdenv.hostPlatform.system} ${nativeHome}/home-path/bin/codex ${./files/codex/config.toml}
+    touch "$out"
+  '';
+}
 // pkgs.lib.mapAttrs (
   name: generation:
   pkgs.runCommand name { } ''
@@ -202,17 +209,31 @@ in
     test ! -L "$files/.local/bin/1password-mcp"
     test ! -e "$files/.gitconfig"
     gitConfig="$files/.config/git/config"
-    test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = ${pkgs.lib.escapeShellArg (defaultInclude "~/.config/git")}
+    readGit() { ${pkgs.git}/bin/git config --file "$gitConfig" "$1"; }
     ${pkgs.git}/bin/git --no-pager config --file "$gitConfig" --list --name-only > keys
-    if grep -Eq '^(core\.(sshcommand|editor)|commit\.gpgsign|gpg\.ssh\.program|diff\.(tool|guitool))$' keys; then
-      exit 1
+    if grep -Eq '^(core.editor|diff\.(tool|guitool))$' keys; then exit 1; fi
+    if [[ ${name} == *-wsl2-headless ]]; then
+      test "$(readGit include.path)" = ${pkgs.lib.escapeShellArg (defaultInclude "/mnt/c/Users/me/.config/git")}
+      test "$(readGit core.sshCommand)" = /mnt/c/Windows/System32/OpenSSH/ssh.exe
+      test "$(readGit gpg.ssh.program)" = op-ssh-sign-wsl.exe
+      test "$(readGit commit.gpgsign)" = true
+      test ! -e ${generation}/codex-headless.toml
+      grep -Fq 'nix/files/codex/config.toml' ${generation}/activate
+    else
+      test "$(readGit include.path)" = ${pkgs.lib.escapeShellArg (defaultInclude "~/.config/git")}
+      if grep -Eq '^(core.sshcommand|commit.gpgsign|gpg.ssh.program)$' keys; then exit 1; fi
+      if grep -Eq 'IdentityAgent|ssh[.]exe|op-ssh-sign' ${generation}/activate; then exit 1; fi
+      if grep -Fq /mnt/c/ "$gitConfig"; then exit 1; fi
+      ${pkgs.remarshal}/bin/toml2json ${generation}/codex-headless.toml > codex.json
+      ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false and
+        .cli_auth_credentials_store == "file" and .mcp_oauth_credentials_store == "file"' codex.json
+      export HOME="$TMPDIR/home" DBUS_SESSION_BUS_ADDRESS="unix:path=$TMPDIR/no-session-bus"
+      mkdir -m 700 -p "$HOME/.codex"
+      cp ${generation}/codex-headless.toml "$HOME/.codex/config.toml"
+      printf 'synthetic-test-only' | ${generation}/home-path/bin/codex login --with-api-key
+      test -s "$HOME/.codex/auth.json"
+      test "$(stat -c %a "$HOME/.codex/auth.json")" = 600
     fi
-    test ! -L "$files/.codex/config.toml"
-    ${pkgs.remarshal}/bin/toml2json ${generation}/codex-headless.toml > codex.json
-    ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false and .cli_auth_credentials_store == "file"' codex.json
-    # The migration guard can recognize the old Windows directory on headless WSL.
-    if grep -Eq 'IdentityAgent|ssh[.]exe|op-ssh-sign' ${generation}/activate; then exit 1; fi
-    if grep -Fq /mnt/c/ "$gitConfig"; then exit 1; fi
     touch "$out"
   ''
 ) headlessHomes

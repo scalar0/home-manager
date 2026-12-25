@@ -54,17 +54,50 @@ Open a new Bash session after the switch.
 Review [credential storage](SECURITY.md) before signing in, especially after migrating from a headless profile.
 Set up your private [Git identity](#git-config) before committing.
 
-### Headless hosts
+### Short-lived headless VMs
 
-The `--headless` flag keeps the 1Password CLI (`op`) for terminal sign-in and service accounts.
-Use standard OpenSSH with local keys or a forwarded agent.
+On native hosts, `--headless` keeps the standalone 1Password CLI and standard OpenSSH.
+Use local keys or a forwarded agent.
 Git signing is opt-in.
-The profile omits the desktop signer, the 1Password SSH socket, the Windows MCP launcher and VS Code Git settings.
-It disables the desktop-only 1Password plugin in Codex.
+Codex disables its 1Password plugin and stores both login and MCP OAuth credentials in local files.
+No keyring or desktop session is required.
 
-Headless WSL2 keeps its temporary directory, cleanup timer and SSH server settings.
-It uses local Git files and Linux SSH.
-It does not need a Windows home directory, Windows OpenSSH or 1Password for Windows.
+1. For an existing x86_64 Linux VM, run `nix run .#switch -- --profile x86_64-linux-headless`.
+   Use `aarch64-linux-headless` on ARM.
+2. Run `codex login --device-auth` and complete sign-in in a browser on another machine.
+   Use `codex login status` to check the session.
+3. Sign in to Claude Code if needed.
+   With managed identities disabled, use `gh auth login --web --insecure-storage` only on a disposable VM.
+   With managed identities enabled, use the [1Password launcher](#use-github-cli-with-1password).
+
+Home Manager sets `~/.codex`, `~/.claude` and `~/.config/gh` to mode `0700` on these hosts.
+Credentials can persist in plaintext until you remove them or destroy the disk.
+Keep VM disks, home directories and snapshots out of reusable images and backups.
+See [cleanup and migration](SECURITY.md) before reusing a machine.
+
+### WSL2 with 1Password for Windows
+
+Both WSL2 variants use Windows 1Password, Windows OpenSSH, SSH signing and the Windows MCP link.
+The `-wsl2-headless` profile omits VS Code settings and keeps the desktop credential policy.
+After migrating from an older terminal-only WSL profile, review existing plaintext files and Git includes.
+
+Windows 1Password does not provide the Linux Secret Service that Codex needs.
+If you already have an unlocked Linux keyring, keep using it.
+Otherwise, after setting up [Windows integration](#1password-authentication-and-signing-on-desktop-hosts), use the following steps.
+
+1. Create a dedicated password in 1Password at `op://Private/WSL Keyring/password`.
+   For an existing GNOME login keyring, use its current password.
+   Never use your 1Password account password.
+2. In the WSL checkout, run `nix run .#unlock`.
+   To use another reference, run `nix run .#unlock -- 'op://My Vault/WSL Keyring/password'`.
+   The command starts GNOME Keyring with only the secrets component and verifies that the default collection is unlocked.
+3. Sign in to Codex once.
+   Run `nix run .#unlock` again after WSL restarts or the keyring locks.
+
+The unlock command needs a systemd user session with D-Bus and `op.exe` on PATH.
+If unlocking fails, check `busctl --user list`, `op.exe whoami` and the saved password.
+Changing the password field alone does not rotate the keyring password.
+No switch or installation step reads the password.
 
 ## Select a profile
 
@@ -96,6 +129,7 @@ Nix reads files tracked by Git, so run `git add` on new files before a switch.
 | ------------------------------------------ | ----------------------------------------------------------- |
 | `nix run .#switch`                         | Apply the locked configuration for the saved profile.       |
 | `nix run .#switch -- --dry-run`            | Preview activation without changing the saved profile.      |
+| `nix run .#unlock`                         | Unlock the Linux keyring on WSL2 using Windows 1Password.   |
 | `nix run .#provision -- --dry-run`         | Preview managed identity paths without accessing 1Password. |
 | `nix run .#provision`                      | Refresh Git metadata and SSH public keys.                   |
 | `nix run .#update`                         | Refresh both agent releases and the flake inputs.           |
@@ -122,9 +156,10 @@ Native Linux and macOS keep their usual temporary directories.
 
 Home Manager installs the [portable settings](nix/files/git/config), [profile settings](nix/modules/git.nix) and [commit template](nix/files/git/.gitcommit) in `~/.config/git` on every host.
 Git reads your existing `~/.gitconfig` last.
-The desktop config enables SSH commit signing and uses `code --wait` as the editor.
-If you keep manual identities, set your identity and any signing key in `~/.config/git/identities.gitconfig` on native and headless hosts.
-Desktop WSL2 reads the private Windows identity file described below until you enable provisioning.
+Native desktops and both WSL2 variants enable SSH commit signing.
+Profiles without `--headless` use `code --wait` as the editor.
+If you keep manual identities, set your identity and any signing key in `~/.config/git/identities.gitconfig` on native hosts.
+WSL2 reads the private Windows identity file described below until you enable provisioning.
 Override the editor in `~/.gitconfig` if needed.
 
 ### 1Password authentication and signing on desktop hosts
@@ -173,7 +208,7 @@ For managed identities, follow these steps.
    Vault names, item names and organization names will be visible in the checkout and store.
 2. Set `enable = true` and run `nix run .#switch`.
    No activation step queries 1Password.
-   On headless hosts, sign in with `eval "$(op signin)"` and supply the matching key through your SSH agent.
+   On native headless hosts, sign in with `eval "$(op signin)"` and supply the matching key through your SSH agent.
 3. Run `nix run .#provision -- --dry-run`.
    If an SSH config already exists, put `Include hm-vcs.conf` before its first directive.
    Otherwise provisioning creates the include.
@@ -189,10 +224,9 @@ Use the exact configured capitalization for organization names.
 Check repositories with multiple remotes or local overrides before committing.
 
 Provisioning writes `~/.ssh/hm-vcs.conf` and public `hm-*.pub` files with restricted permissions.
-Desktop WSL2 uses `op.exe` and the Windows user profile for SSH files.
+WSL2 uses `op.exe` and the Windows user profile for SSH files.
 Git metadata stays in Linux.
 Windows ACLs govern files on mounted drives.
-Headless WSL2 uses Linux paths and `op`.
 Provisioning refuses unmanaged destinations and stages replacements only after validating all fields.
 Disabling it and switching restores manual Git includes.
 Remove the SSH include and obsolete generated files yourself after checking the paths.
@@ -216,10 +250,10 @@ Use 1Password to change credentials.
 Version, help and completion commands skip vault access.
 Review [the security limits](SECURITY.md) before running extensions or agent commands.
 
-### Windows and desktop WSL2
+### Windows and WSL2
 
 WSL2 owns its Linux Git configuration.
-By default, desktop WSL2 includes `/mnt/c/Users/me/.config/git/identities.gitconfig` to reuse your Windows identity and signing key.
+By default, WSL2 includes `/mnt/c/Users/me/.config/git/identities.gitconfig` to reuse your Windows identity and signing key.
 If your Windows account uses another path, adjust `windowsGit` in the [Git module](nix/modules/git.nix).
 Use relative paths such as `gh.scalar0.gitconfig` for sibling files included by the Windows identity file.
 Git resolves `~` against the Linux home when running under WSL2.
@@ -316,7 +350,7 @@ Local edits and CLI migrations appear in the Git diff.
 | `~/.claude/settings.json` | [Claude Code settings](nix/files/claude/settings.json) |
 | `~/.codex/config.toml`    | [Codex config](nix/files/codex/config.toml)            |
 
-On headless hosts, Home Manager generates a read-only Codex config with the 1Password plugin disabled.
+On native headless hosts, Home Manager generates a read-only Codex config with the 1Password plugin disabled.
 Edit the checkout template and run `nix run .#switch` to update it.
 Claude settings keep their writable link.
 Switching back to a desktop profile restores the writable Codex link.

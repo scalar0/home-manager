@@ -7,9 +7,9 @@
   ...
 }:
 let
-  inherit (profile) windowsIntegration headless;
+  inherit (profile) wsl2 headless hasDesktop;
   windowsGit = "/mnt/c/Users/me/.config/git";
-  identities = if windowsIntegration then windowsGit else "~/.config/git";
+  identities = if wsl2 then windowsGit else "~/.config/git";
   darwin = pkgs.stdenv.hostPlatform.isDarwin;
   socket =
     if darwin then
@@ -30,14 +30,16 @@ in
     settings =
       lib.optionalAttrs vcs.enable vcs.git.settings
       // lib.optionalAttrs (!headless) {
-        commit.gpgsign = true;
         core.editor = "code --wait";
         diff.tool = "vscode";
         diff.guitool = "vscode";
-        gpg.ssh.program = if windowsIntegration then "op-ssh-sign-wsl.exe" else signer;
+      }
+      // lib.optionalAttrs hasDesktop {
+        commit.gpgsign = true;
+        gpg.ssh.program = if wsl2 then "op-ssh-sign-wsl.exe" else signer;
         # Keep the inner quotes around the macOS socket path for OpenSSH.
         core.sshCommand =
-          if windowsIntegration then
+          if wsl2 then
             "/mnt/c/Windows/System32/OpenSSH/ssh.exe"
           else
             lib.escapeShellArgs [
@@ -46,7 +48,7 @@ in
               "IdentityAgent=\"${socket}\""
             ];
       }
-      // lib.optionalAttrs windowsIntegration {
+      // lib.optionalAttrs wsl2 {
         merge.mergiraf = {
           name = "mergiraf";
           driver = "${lib.getExe pkgs.mergiraf} merge --git %O %A %B -s %S -x %X -y %Y -p %P -l %L";
@@ -58,7 +60,7 @@ in
     "git/config".text = lib.mkBefore (builtins.readFile ../files/git/config);
     "git/.gitcommit".source = ../files/git/.gitcommit;
     # Restrict the driver to formats Mergiraf understands.
-    "git/attributes" = lib.mkIf windowsIntegration {
+    "git/attributes" = lib.mkIf wsl2 {
       source = pkgs.runCommand "mergiraf-gitattributes" { } ''
         ${lib.getExe pkgs.mergiraf} languages --gitattributes > "$out"
       '';
@@ -66,6 +68,6 @@ in
   };
 
   home.activation.gitDirectory = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
-    source ${../files/migrate-git.sh} ${lib.escapeShellArg (lib.optionalString profile.wsl2 windowsGit)}
+    source ${../files/migrate-git.sh} ${lib.escapeShellArg (lib.optionalString wsl2 windowsGit)}
   '';
 }

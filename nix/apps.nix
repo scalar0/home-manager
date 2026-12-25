@@ -70,7 +70,7 @@ in
     + selectProfile
     + ''
       unset HM_WINDOWS_MCP
-      if [[ $profile == *-wsl2 ]]; then
+      if [[ $profile == *-wsl2* ]]; then
         if HM_WINDOWS_MCP=$(type -P 1password-mcp.exe) && [[ $HM_WINDOWS_MCP == /mnt/* ]]; then
           export HM_WINDOWS_MCP
         else
@@ -93,7 +93,7 @@ in
         ]
       }:$PATH
       case $profile in
-        *-wsl2) op=op.exe ;;
+        *-wsl2*) op=op.exe ;;
         *-linux) op=${launchers.desktopOp}/bin/op ;;
         *) op=${pkgs._1password-cli}/bin/op ;;
       esac
@@ -112,6 +112,41 @@ in
       nix run .#update -- "$@"
       # Re-evaluate the switch app with the new locks.
       exec nix run .#switch -- --profile "$profile"
+    ''
+  );
+}
+// lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+  unlock = app "unlock" "Unlock the WSL Secret Service with 1Password for Windows" (
+    "profile=\n"
+    + selectProfile
+    + ''
+      set +x
+      ref=''${1-op://Private/WSL Keyring/password}
+      if [[ $profile != *-wsl2* || $# -gt 1 || $ref != op://* ]]; then
+        echo "On WSL2, run nix run .#unlock [-- op://vault/item/password]." >&2
+        exit 2
+      fi
+      unlocked() {
+        [[ $(${pkgs.systemd}/bin/busctl --user --auto-start=no get-property \
+          org.freedesktop.secrets /org/freedesktop/secrets/aliases/default \
+          org.freedesktop.Secret.Collection Locked 2>/dev/null) == "b false" ]]
+      }
+      if unlocked; then exit 0; fi
+      unset password
+      if ! password=$(op.exe read --no-newline "$ref") || [[ -z $password ]]; then
+        echo "Cannot read the WSL keyring password from 1Password for Windows." >&2
+        exit 1
+      fi
+      printf '%s' "$password" | ${pkgs.gnome-keyring}/bin/gnome-keyring-daemon \
+        --unlock --components=secrets --daemonize
+      unset password
+      # The daemon forks before it acquires its D-Bus name.
+      for _ in {1..30}; do
+        if unlocked; then exit 0; fi
+        ${pkgs.coreutils}/bin/sleep 0.1
+      done
+      echo "Keyring remains locked. Check the user bus and the original login keyring password." >&2
+      exit 1
     ''
   );
 }

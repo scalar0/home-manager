@@ -51,7 +51,7 @@
                 wsl2
                 headless
                 ;
-              windowsIntegration = wsl2 && !headless;
+              hasDesktop = wsl2 || !headless;
             };
         in
         builtins.listToAttrs (

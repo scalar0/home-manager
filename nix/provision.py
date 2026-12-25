@@ -76,7 +76,7 @@ def main():
     home = Path.home()
     git = home / ".config/git"
     ssh_home = home
-    if args.profile.endswith("-wsl2"):
+    if "-wsl2" in args.profile:
         windows = output("cmd.exe", "/d", "/c", "echo %USERPROFILE%").strip()
         ssh_home = Path(output("wslpath", "-u", windows).strip())
         if not ssh_home.is_absolute() or not ssh_home.is_dir():
