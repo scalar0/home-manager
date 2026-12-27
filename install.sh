@@ -9,7 +9,9 @@ Usage: ./install.sh [--headless] [--target PROFILE] [--dry-run]
   --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
   --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
                or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
+               codex-cloud installs tools only on x86_64 Linux, without activation.
   --dry-run    Preview activation. Nix and checkout setup still run.
+               For codex-cloud, print the plan without installing anything.
 
   After installation use nix run .#switch, nix run .#update or nix run .#upgrade.
 HELP
@@ -19,6 +21,73 @@ fail() {
   printf 'install: %s\n' "$*" >&2
   exit 2
 }
+
+# Build only the cloud package. Never source the caller's flake or activate a home.
+installCloud() (
+  local root=${HM_CLOUD_ROOT:-/workspace/.setup/codex-cloud}
+  local flake=github:scalar0/home-manager/${HM_BRANCH:-master}
+  local archiveHash=b409c55904c909ac3aeda3fb1253319f86a89ddd1ba31a5dec33d4a06414c72a
+  local nixHash=6aaf87aa8f1e0af28d69a857f33683f9000cb844b510feaf501b41ebd3d56e03
+  local tool tmp var
+  local -a proxy=()
+
+  [[ $system == x86_64-linux ]] || fail "codex-cloud requires x86_64 Linux."
+  [[ -z $suffix ]] || fail "--headless does not apply to codex-cloud."
+  [[ $root == /* ]] || fail "HM_CLOUD_ROOT must be an absolute path."
+  if [[ -n $preview ]]; then
+    printf 'Would build %s#codex-cloud under %s without activating Home Manager.\n' "$flake" "$root"
+    return
+  fi
+
+  for tool in curl unzip sha256sum bwrap; do
+    command -v "$tool" >/dev/null || fail "codex-cloud requires $tool."
+  done
+  umask 077
+  mkdir -p "$root/store/nix" "$root/cache"
+  tmp=$(mktemp -d "$root/.install.XXXXXXXX")
+  trap 'rm -rf -- "$tmp"' EXIT
+
+  # Extract only the static Nix CLI. Check cached binaries on every install.
+  if ! echo "$nixHash  $root/nix" | sha256sum --check --status 2>/dev/null; then
+    curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
+      -o "$tmp/portable" https://github.com/DavHau/nix-portable/releases/download/v012/nix-portable-x86_64
+    echo "$archiveHash  $tmp/portable" | sha256sum --check
+    unzip -p "$tmp/portable" 'nix/store/*-nix/bin/nix' >"$tmp/nix"
+    echo "$nixHash  $tmp/nix" | sha256sum --check
+    chmod 755 "$tmp/nix"
+    mv "$tmp/nix" "$root/nix"
+  fi
+
+  # The host blocks nested Nix build namespaces. Isolate the build with
+  # Bubblewrap instead, exposing only the store and cache for persistent writes.
+  for var in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy; do
+    if [[ -n ${!var:-} ]]; then proxy+=(--setenv "$var" "${!var}"); fi
+  done
+  bwrap --die-with-parent --unshare-pid --clearenv "${proxy[@]}" \
+    --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/bin /bin \
+    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --dev /dev --proc /proc \
+    --tmpfs /tmp --dir /tmp/home --chdir /tmp --setenv HOME /tmp/home \
+    --setenv PATH /usr/bin --setenv NIX_SSL_CERT_FILE /etc/ssl/certs/ca-certificates.crt \
+    --bind "$root/cache" /cache --setenv XDG_CACHE_HOME /cache \
+    --bind "$root/store/nix" /nix --ro-bind "$root/nix" /tools/nix \
+    /tools/nix --extra-experimental-features 'nix-command flakes' --store local \
+    --option sandbox false --max-jobs 2 --cores 2 build --refresh --no-update-lock-file \
+    --out-link /nix/cloud "$flake#codex-cloud" "$flake#checks.x86_64-linux.codex-cloud"
+
+  # Nix remounts the user-owned store at the absolute paths embedded in the tools.
+  cat >"$tmp/run" <<'RUN'
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -P -- "$(dirname -- "$0")" && pwd)
+if (($# == 0)); then set -- bash --noprofile --norc; fi
+exec "$root/nix" --extra-experimental-features 'nix-command flakes' \
+  shell --store "$root/store" --offline "$(readlink "$root/store/nix/cloud")" -c "$@"
+RUN
+  chmod 755 "$tmp/run"
+  mv "$tmp/run" "$root/run"
+  "$root/run" fd --version
+  printf 'Run commands with %s/run COMMAND [ARGS...]\n' "$root"
+)
 
 # The official Nix installer unpacks an xz archive on Linux.
 ensureXz() {
@@ -102,10 +171,6 @@ main() {
     esac
   done
 
-  if [[ -e $HOME/.config/home-manager-profile ]]; then
-    fail "Already installed. Run nix run .#switch from the checkout."
-  fi
-
   # Reject invalid targets before cloning or starting the privileged installer.
   host="$(uname -s)-$(uname -m)"
   case $host in
@@ -114,6 +179,14 @@ main() {
   Darwin-arm64 | Darwin-aarch64) system=aarch64-darwin ;;
   *) fail "Unsupported host '$host'." ;;
   esac
+
+  if [[ $target == codex-cloud ]]; then
+    installCloud
+    return
+  fi
+  if [[ -e $HOME/.config/home-manager-profile ]]; then
+    fail "Already installed. Run nix run .#switch from the checkout."
+  fi
 
   if [[ -z $target ]]; then
     target=$system
