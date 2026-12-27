@@ -200,6 +200,32 @@ Pass `--sort path` when you need stable output order.
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
 
+## Codex Cloud tools
+
+On x86_64 Linux, use the `codex-cloud` package for the [shared command-line tools](nix/tools.nix).
+It links only executables and leaves Git, GitHub authentication, SSH, agent CLIs and dotfiles to the runtime.
+It requires Nix with flakes enabled. Skip `install.sh` and Home Manager activation.
+
+From the checkout on a Nix builder, build the bundle and run its smoke test.
+
+```bash
+nix build --no-update-lock-file --no-link .#codex-cloud .#checks.x86_64-linux.codex-cloud
+nix shell --no-update-lock-file .#codex-cloud -c fd --type f '^flake[.]nix$'
+```
+
+For a user-owned store, prepare the bundle and its dependencies in the store before taking the environment snapshot.
+Use `nix shell` to make the embedded `/nix/store` paths available to the process.
+Adding the physical store directory to `PATH` alone leaves the dynamic loader and libraries unreachable.
+For example, with the prepared store under `/workspace/.setup/store`, run this from the checkout.
+
+```bash
+nix shell --store /workspace/.setup/store --offline --no-update-lock-file .#codex-cloud -c bash --noprofile --norc
+```
+
+This requires permission to create a user and mount namespace.
+If the command sandbox blocks that operation, use an approved setup or execution context that supports it.
+Building from scratch also requires a working Nix builder, which can require additional namespaces.
+
 ## SSH server on Ubuntu WSL2
 
 Ubuntu supplies the SSH server as a system service.

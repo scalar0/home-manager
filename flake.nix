@@ -89,6 +89,12 @@
           modules = [ ./nix/home.nix ] ++ lib.optional wsl2 ./nix/modules/wsl2.nix;
         };
       homes = lib.mapAttrs mkHome (lib.mergeAttrsList (map profilesFor systems));
+      cloudPkgs = packagesFor.x86_64-linux;
+      codexCloud = cloudPkgs.buildEnv {
+        name = "codex-cloud";
+        paths = import ./nix/tools.nix { pkgs = cloudPkgs; };
+        pathsToLink = [ "/bin" ];
+      };
       apps = forEachSystem (
         system:
         import ./nix/apps.nix {
@@ -100,9 +106,15 @@
     {
       inherit apps;
       homeConfigurations = homes;
-      packages = forEachSystem (system: {
-        home-manager = home-manager.packages.${system}.default;
-      });
+      packages = forEachSystem (
+        system:
+        {
+          home-manager = home-manager.packages.${system}.default;
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          codex-cloud = codexCloud;
+        }
+      );
       formatter = lib.mapAttrs (_: pkgs: import ./nix/formatter.nix { inherit pkgs; }) packagesFor;
       checks = forEachSystem (
         system:
@@ -123,6 +135,13 @@
         }
         // lib.optionalAttrs (lib.elem system linux) {
           native = homes.${system}.activationPackage;
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          codex-cloud = cloudPkgs.runCommand "check-codex-cloud" { } ''
+            bin=${codexCloud}/bin
+            bash ${./nix/tests/codex-cloud.sh} "$bin"
+            touch "$out"
+          '';
         }
       );
     };
