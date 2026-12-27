@@ -9,29 +9,15 @@ let
   launchers = import ./launchers.nix { inherit pkgs; };
 in
 with pkgs;
-[
-  mergiraf
-  ripgrep
-  fd
-  ast-grep
+(import ./tools.nix { inherit pkgs; })
+++ [
   agents.claude
   agents.codex
-  hyperfine
-  xan
   git
   git-lfs
   gh
   _1password-cli
   nix
-  jq
-  rtk
-  uv
-  launchers.bazel
-  launchers.aspect
-  graphviz
-  tmux
-  htop
-  zstd
 ]
 ++ lib.optional windowsIntegration launchers.onePasswordMcp
 ++ lib.optional headless openssh
