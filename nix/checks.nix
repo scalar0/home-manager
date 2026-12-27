@@ -136,6 +136,11 @@
   pkgs.runCommand name { } ''
     files=${generation}/home-files
     test "$(cat "$files/.config/home-manager-profile")" = "${name}"
+    if [[ "${name}" == x86_64-linux-cloud ]]; then
+      test -x ${generation}/home-path/bin/dev-private
+      ! grep -F 'git@github.com:scalar0/rules' ${generation}/activate || exit 1
+      grep -F '/home/dev/.config/home-manager' ${generation}/activate
+    fi
     test -x ${generation}/home-path/bin/op
     test -x ${generation}/home-path/bin/ssh
     test ! -e ${generation}/home-path/bin/1password-mcp
