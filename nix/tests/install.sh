@@ -75,12 +75,14 @@ KERNEL=25.0.0
 SYSTEM=x86_64-darwin
 reject
 SYSTEM=aarch64-darwin
+reject --target codex-cloud --dry-run
 expect "$switch$SYSTEM"
 expect "$switch$SYSTEM-headless" --target aarch64-apple-darwin --headless
 reject --target aarch64-darwin-wsl2
 
 for arch in aarch64 x86_64; do
   SYSTEM=$arch-linux
+  if [[ $arch == aarch64 ]]; then reject --target codex-cloud --dry-run; fi
   KERNEL=6.14.0-generic
   expect "$switch$SYSTEM"
   expect "$switch$SYSTEM-headless" --headless --target "$arch-unknown-linux"
@@ -117,6 +119,32 @@ reject
 mv "$work/saved" "$EXPECTED_CHECKOUT/install.sh"
 echo "$SYSTEM-headless" >"$HOME/.config/home-manager-profile"
 reject
+
+# Cloud setup is independent of the host profile and never needs a checkout.
+export HM_CLOUD_ROOT="$work/cloud"
+reject --target codex-cloud --headless
+HM_CLOUD_ROOT=relative reject --target codex-cloud --dry-run
+: >"$LOG"
+plan=$(HM_BRANCH=feature/tools bash -s -- --target codex-cloud --dry-run <"$script")
+[[ $plan == *github:scalar0/home-manager/feature/tools#codex-cloud* ]]
+[[ ! -e $HM_CLOUD_ROOT && ! -s $LOG ]]
+
+# A corrupt download must stop before extraction or execution.
+mkdir cloud-stubs
+printf '#!%s\n' "$(command -v bash)" >cloud-stubs/curl
+cat >>cloud-stubs/curl <<'STUB'
+set -eu
+while [[ $1 != -o ]]; do shift; done
+echo corrupt >"$2"
+touch "$HOME/downloaded"
+STUB
+for tool in bwrap unzip; do
+  printf '#!%s\necho unexpected >>"%s"\nexit 1\n' "$(command -v bash)" "$LOG" >"cloud-stubs/$tool"
+done
+chmod +x cloud-stubs/*
+PATH="$work/cloud-stubs:$PATH" reject --target codex-cloud
+[[ -f $HOME/downloaded && ! -e $HM_CLOUD_ROOT/nix && ! -e $HM_CLOUD_ROOT/run ]]
+unset HM_CLOUD_ROOT
 
 # Pipe the script from an unrelated flake with no Git, Nix or xz on PATH.
 # Keep the real installer and package manager out of this test.

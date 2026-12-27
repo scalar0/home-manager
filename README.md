@@ -7,6 +7,7 @@ title: Home Manager for Linux, macOS and WSL2
 [install.sh](install.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
 The profiles share Bash, command-line tools, Git settings, Claude Code and Codex.
 Each project supplies its development tools through its flake.
+For a tools-only installation on a managed VM, see [Codex Cloud tools](#codex-cloud-tools).
 
 ## Install once
 
@@ -202,29 +203,51 @@ For a one-off command, use `nix shell nixpkgs#<package>`.
 
 ## Codex Cloud tools
 
-On x86_64 Linux, use the `codex-cloud` package for the [shared command-line tools](nix/tools.nix).
-It links only executables and leaves Git, GitHub authentication, SSH, agent CLIs and dotfiles to the runtime.
-It requires Nix with flakes enabled. Skip `install.sh` and Home Manager activation.
+Use this Bash install script for Codex Cloud environments on x86_64 Linux.
+It works outside a checkout, including in projects with their own flake.
 
-From the checkout on a Nix builder, build the bundle and run its smoke test.
+```bash
+set -eo pipefail
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh |
+    bash -s -- --target codex-cloud
+```
+
+For reproducible installs, export `HM_BRANCH` with the full reviewed commit SHA and replace `master` in the URL with `$HM_BRANCH`.
+This pins both the script and the flake. The cloud target always fetches the published flake, even when running `./install.sh` locally.
+Use `--dry-run` to print the plan without downloading anything.
+
+The target needs Bash, curl, unzip, sha256sum, Bubblewrap and permission to create user and mount namespaces.
+Allow GitHub downloads and `cache.nixos.org`.
+The installer verifies the pinned Nix Portable archive and extracts only its static Nix CLI.
+It builds [the shared tools](nix/tools.nix) and their smoke test in a user-owned store without a Git clone, sudo, a daemon or Home Manager activation.
+Git, SSH, credentials, agent CLIs and dotfiles stay under runtime control.
+
+The build runs in a temporary Bubblewrap sandbox with an empty home and no checkout mounted.
+Only its cache and store persist. The nested Nix sandbox is disabled for this build process because the cloud kernel blocks it.
+Use only trusted revisions.
+
+### Run the installed tools
+
+The default installation directory is `/workspace/.setup/codex-cloud`. Override it with an absolute `HM_CLOUD_ROOT` at install time.
+Run a command through the offline launcher or omit the command to start a Bash shell.
+
+```bash
+/workspace/.setup/codex-cloud/run fd --version
+/workspace/.setup/codex-cloud/run
+```
+
+The launcher uses `nix shell` to expose the embedded `/nix/store` paths for the process.
+It needs namespace permission at execution time too. An ordinary restricted command sandbox may block this operation.
+
+### Verify the installer
+
+From this checkout, run `bash nix/tests/install-codex-cloud.sh COMMIT_SHA` with a full commit SHA available on GitHub.
+This network test uses an empty home, cache and store, runs the curl installer twice and checks the launcher.
+On a standard Nix builder, test the local package independently with the following command.
 
 ```bash
 nix build --no-update-lock-file --no-link .#codex-cloud .#checks.x86_64-linux.codex-cloud
-nix shell --no-update-lock-file .#codex-cloud -c fd --type f '^flake[.]nix$'
 ```
-
-For a user-owned store, prepare the bundle and its dependencies in the store before taking the environment snapshot.
-Use `nix shell` to make the embedded `/nix/store` paths available to the process.
-Adding the physical store directory to `PATH` alone leaves the dynamic loader and libraries unreachable.
-For example, with the prepared store under `/workspace/.setup/store`, run this from the checkout.
-
-```bash
-nix shell --store /workspace/.setup/store --offline --no-update-lock-file .#codex-cloud -c bash --noprofile --norc
-```
-
-This requires permission to create a user and mount namespace.
-If the command sandbox blocks that operation, use an approved setup or execution context that supports it.
-Building from scratch also requires a working Nix builder, which can require additional namespaces.
 
 ## SSH server on Ubuntu WSL2
 
