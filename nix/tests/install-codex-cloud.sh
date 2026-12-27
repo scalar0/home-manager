@@ -32,7 +32,7 @@ bundle=$(readlink "$HM_CLOUD_ROOT/store/nix/cloud")
 installFromCurl
 [[ $bundle == "$(readlink "$HM_CLOUD_ROOT/store/nix/cloud")" ]]
 [[ ! -e $HOME/forbidden && ! -e $HOME/.config/home-manager && ! -e .git ]]
-"$HM_CLOUD_ROOT/run" bash -ec '
-  test "$(command -v fd)" = "$1/bin/fd"
-  test -f "$(fd --type f "^flake[.]nix$")"
-' bash "$bundle"
+"$HM_CLOUD_ROOT/run" bash -es -- "$bundle" <<'CHECK'
+test "$(command -v fd)" = "$1/bin/fd"
+test -f "$(fd --type f '^flake[.]nix$')"
+CHECK
