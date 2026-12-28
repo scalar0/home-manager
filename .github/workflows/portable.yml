@@ -16,7 +16,8 @@ jobs:
     clean-install:
         # The curl test fetches a published commit from this repository.
         if: github.event.pull_request.head.repo.full_name == github.repository
-        runs-on: ubuntu-24.04
+        # The installer needs unprivileged user namespaces for Bubblewrap.
+        runs-on: ubuntu-22.04
         timeout-minutes: 15
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -31,9 +32,13 @@ jobs:
                       sudo apt-get install -y --no-install-recommends bubblewrap
                   fi
 
+            - name: Check for a clean VM and working user namespaces
+              run: |
+                  test ! -e /nix/store
+                  bwrap --unshare-pid --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true
+
             - name: Test the curl installer without a system Nix store
               env:
                   REVISION: ${{ github.event.pull_request.head.sha }}
               run: |
-                  test ! -e /nix/store
                   bash nix/tests/install-codex-cloud.sh "$REVISION"
