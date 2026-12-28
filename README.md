@@ -224,7 +224,7 @@ The nested Nix sandbox is disabled for this build process because the cloud kern
 
 ### Use the tools
 
-The installer links 15 commands into `~/.local/bin`, already on the Codex agent's `PATH`.
+The installer links `nix` and 15 shared commands into `~/.local/bin`, already on the Codex agent's `PATH`.
 Use them directly in new shells and agent commands. If a terminal lacks that directory on `PATH`, run `export PATH="$HOME/.local/bin:$PATH"`.
 The existing `/workspace/.setup/codex-cloud/run COMMAND` interface also works.
 
@@ -232,10 +232,18 @@ The existing `/workspace/.setup/codex-cloud/run COMMAND` interface also works.
 fd --version
 rg --version
 jq --version
+nix --version
+nix config show store
+nix eval --offline --expr '6 * 7'
 ```
 
-The wrappers use the package's own loader and libraries from the workspace. They need no mount namespace or Nix process at runtime.
+The 15 shared tools use their own loader and libraries from the workspace. They need no mount namespace or Nix process at runtime.
 Keep the store with the environment snapshot. Bazelisk and Aspect can still need network access to download project tools.
+
+The `nix` wrapper runs the verified CLI with `nix-command` and `flakes` enabled.
+It uses the installation's `store` and `runtime-cache` directories, even if the agent's home is read-only.
+You can evaluate local flakes and inspect store paths in the standard agent sandbox.
+Builds and commands that mount the store at `/nix` can still require namespace permissions.
 
 Rerun the install script to update the links. A conflicting command in `~/.local/bin` stops the install before it switches the active package.
 The installer links the shared `~/.ripgreprc` and `~/.tmux.conf` only if those paths are free. It keeps existing files and symlinks.
@@ -246,7 +254,7 @@ This target skips Home Manager activation and leaves the shell startup files, Gi
 From this checkout, run `bash nix/tests/install-codex-cloud.sh COMMIT_SHA` with a full commit SHA available on GitHub.
 This network test uses an empty home, cache and store. It checks installation, reinstallation and conflicts.
 After installing on the VM, run `bash nix/tests/portable.sh` from a fresh agent command with the normal sandbox and inherited `PATH`.
-This checks all 15 commands, including a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.
+This checks all 16 commands, including offline flake evaluation, a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.
 
 ## SSH server on Ubuntu WSL2
 

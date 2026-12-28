@@ -90,6 +90,7 @@ installCloud() (
   done
 
   "$package/bin/fd" --version
+  "$package/bin/nix" --offline path-info "$(readlink "$root/store/nix/portable")" >/dev/null
   ln -s "$package" "$tmp/current"
   mv -Tf "$tmp/current" "$root/current"
   for tool in "$package"/bin/*; do

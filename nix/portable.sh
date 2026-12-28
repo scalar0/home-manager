@@ -72,3 +72,16 @@ WRAPPER
   } >"$out/bin/$tool"
   chmod +x "$out/bin/$tool"
 done
+
+# The installer verifies the static CLI alongside the store. Follow the
+# installed link so a custom HM_CLOUD_ROOT is needed only during setup.
+cat >"$out/bin/nix" <<'WRAPPER'
+#!/bin/bash
+set -eu
+self=$(readlink -f -- "$0")
+root=${self%/store/nix/store/*}
+# The agent can write to the workspace even when its home is read-only.
+export XDG_CACHE_HOME="$root/runtime-cache"
+exec "$root/nix" --extra-experimental-features 'nix-command flakes' --store "$root/store" "$@"
+WRAPPER
+chmod +x "$out/bin/nix"
