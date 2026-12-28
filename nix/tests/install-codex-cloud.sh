@@ -38,15 +38,20 @@ installFromCurl
 [[ ! -e $HOME/forbidden && ! -e $HOME/.config/home-manager && ! -e .git ]]
 [[ $(cat "$HOME/.tmux.conf") == keep && -L $HOME/.ripgreprc ]]
 [[ $("$HM_CLOUD_ROOT/run" fd --type f '^flake[.]nix$') == flake.nix ]]
-bash "$tests/portable.sh"
+[[ $("$HM_CLOUD_ROOT/run" nix config show store) == "$HM_CLOUD_ROOT/store" ]]
+(
+  unset HM_CLOUD_ROOT
+  bash "$tests/portable.sh"
+  [[ $(nix config show store) == "$work/tools/store" && ! -e $HOME/forbidden ]]
+)
 
 # Reject an unrelated command before creating any new links.
-mv "$HOME/.local/bin/zstd" "$work/saved"
+mv "$HOME/.local/bin/nix" "$work/saved"
 mv "$HOME/.local/bin/fd" "$work/missing"
-echo mine >"$HOME/.local/bin/zstd"
+echo mine >"$HOME/.local/bin/nix"
 if installFromCurl >"$work/conflict.log" 2>&1; then exit 1; fi
 grep -F 'Existing command at' "$work/conflict.log" || {
   tail -30 "$work/conflict.log" >&2
   exit 1
 }
-[[ $(cat "$HOME/.local/bin/zstd") == mine && ! -L $HOME/.local/bin/fd ]]
+[[ $(cat "$HOME/.local/bin/nix") == mine && ! -L $HOME/.local/bin/fd ]]

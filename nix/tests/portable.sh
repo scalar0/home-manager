@@ -5,7 +5,7 @@ trap 'echo "${BASH_SOURCE[0]}:$LINENO failed" >&2' ERR
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
-for tool in mergiraf rg fd ast-grep hyperfine xan jq rtk uv bazel aspect dot tmux htop zstd; do
+for tool in mergiraf rg fd ast-grep hyperfine xan jq rtk uv bazel aspect dot tmux htop zstd nix; do
   [[ $(command -v "$tool") == "$HOME/.local/bin/$tool" ]] || {
     echo "Expected the installed $tool on PATH" >&2
     exit 1
@@ -30,3 +30,14 @@ grep -q '<svg' graph.svg
 uv --offline run --no-project --python /usr/bin/python3 python -c 'import sys; print(sys.executable)'
 [[ $(echo sample | zstd -q -c | zstd -dc) == sample ]]
 [[ $(printf 'a,b\n1,2\n' | xan select b) == $'b\n2' ]]
+
+# Evaluate a local flake without Git, network access or a writable home cache.
+mkdir 'local flake'
+echo '{ outputs = { self }: { message = "portable nix"; }; }' >'local flake/flake.nix'
+cd 'local flake'
+export XDG_CACHE_HOME=/dev/null
+[[ $(nix eval --offline --raw path:.#message) == 'portable nix' ]]
+sourcePath=$(nix flake metadata --offline --json path:. | jq -er .path)
+store=$(nix config show store)
+[[ $store == /* && -f $store$sourcePath/flake.nix ]]
+cmp flake.nix "$store$sourcePath/flake.nix"
