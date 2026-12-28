@@ -113,14 +113,17 @@
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
           codex-cloud = codexCloud;
-          codex-cloud-portable = cloudPkgs.runCommand "codex-cloud-portable" {
-            nativeBuildInputs = [ cloudPkgs.patchelf ];
-            bundle = codexCloud;
-          } ''
-            bash ${./nix/portable.sh}
-            cp ${./nix/files/ripgreprc} "$out/ripgreprc"
-            cp ${./nix/files/tmux.conf} "$out/tmux.conf"
-          '';
+          codex-cloud-portable =
+            cloudPkgs.runCommand "codex-cloud-portable"
+              {
+                nativeBuildInputs = [ cloudPkgs.patchelf ];
+                bundle = codexCloud;
+              }
+              ''
+                bash ${./nix/portable.sh}
+                cp ${./nix/files/ripgreprc} "$out/ripgreprc"
+                cp ${./nix/files/tmux.conf} "$out/tmux.conf"
+              '';
         }
       );
       formatter = lib.mapAttrs (_: pkgs: import ./nix/formatter.nix { inherit pkgs; }) packagesFor;

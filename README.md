@@ -7,7 +7,7 @@ title: Home Manager for Linux, macOS and WSL2
 [install.sh](install.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
 The profiles share Bash, command-line tools, Git settings, Claude Code and Codex.
 Each project supplies its development tools through its flake.
-For a tools-only installation on a managed VM, see [Codex Cloud tools](#codex-cloud-tools).
+For portable tools on a managed VM, see [Codex Cloud tools](#codex-cloud-tools).
 
 ## Install once
 
@@ -216,38 +216,37 @@ For reproducible installs, export `HM_BRANCH` with the full reviewed commit SHA 
 This pins both the script and the flake. The cloud target always fetches the published flake, even when running `./install.sh` locally.
 Use `--dry-run` to print the plan without downloading anything.
 
-The target needs Bash, curl, unzip, sha256sum, Bubblewrap and permission to create user and mount namespaces.
-Allow GitHub downloads and `cache.nixos.org`.
-The installer verifies the pinned Nix Portable archive and extracts only its static Nix CLI.
-It builds [the shared tools](nix/tools.nix) and their smoke test in a user-owned store without a Git clone, sudo, a daemon or Home Manager activation.
-Git, SSH, credentials, agent CLIs and dotfiles stay under runtime control.
+Installation requires Bash, curl, unzip, sha256sum, Bubblewrap, user and mount namespaces, GitHub downloads and `cache.nixos.org`.
+The installer verifies the pinned Nix Portable download and builds the [shared tools](nix/tools.nix) in a private store under `/workspace/.setup/codex-cloud`.
+Set `HM_CLOUD_ROOT` to an absolute path to change this location.
+Bubblewrap gives the build an empty home and no access to the checkout.
+The nested Nix sandbox is disabled for this build process because the cloud kernel blocks it. Use a trusted revision.
 
-The build runs in a temporary Bubblewrap sandbox with an empty home and no checkout mounted.
-Only its cache and store persist. The nested Nix sandbox is disabled for this build process because the cloud kernel blocks it.
-Use only trusted revisions.
+### Use the tools
 
-### Run the installed tools
-
-The default installation directory is `/workspace/.setup/codex-cloud`. Override it with an absolute `HM_CLOUD_ROOT` at install time.
-Run a command through the offline launcher or omit the command to start a Bash shell.
+The installer links 15 commands into `~/.local/bin`, already on the Codex agent's `PATH`.
+Use them directly in new shells and agent commands. If a terminal lacks that directory on `PATH`, run `export PATH="$HOME/.local/bin:$PATH"`.
+The existing `/workspace/.setup/codex-cloud/run COMMAND` interface also works.
 
 ```bash
-/workspace/.setup/codex-cloud/run fd --version
-/workspace/.setup/codex-cloud/run
+fd --version
+rg --version
+jq --version
 ```
 
-The launcher uses `nix shell` to expose the embedded `/nix/store` paths for the process.
-It needs namespace permission at execution time too. An ordinary restricted command sandbox may block this operation.
+The wrappers use the package's own loader and libraries from the workspace. They need no mount namespace or Nix process at runtime.
+Keep the store with the environment snapshot. Bazelisk and Aspect can still need network access to download project tools.
+
+Rerun the install script to update the links. A conflicting command in `~/.local/bin` stops the install before it switches the active package.
+The installer links the shared `~/.ripgreprc` and `~/.tmux.conf` only if those paths are free. It keeps existing files and symlinks.
+This target skips Home Manager activation and leaves the shell startup files, Git, SSH, credentials and agent CLIs under runtime control.
 
 ### Verify the installer
 
 From this checkout, run `bash nix/tests/install-codex-cloud.sh COMMIT_SHA` with a full commit SHA available on GitHub.
-This network test uses an empty home, cache and store, runs the curl installer twice and checks the launcher.
-On a standard Nix builder, test the local package independently with the following command.
-
-```bash
-nix build --no-update-lock-file --no-link .#codex-cloud .#checks.x86_64-linux.codex-cloud
-```
+This network test uses an empty home, cache and store. It checks installation, reinstallation and conflicts.
+After installing on the VM, run `bash nix/tests/portable.sh` from a fresh agent command with the normal sandbox and inherited `PATH`.
+This checks all 15 commands, including a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.
 
 ## SSH server on Ubuntu WSL2
 
