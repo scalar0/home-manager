@@ -1,0 +1,49 @@
+name: Portable tools
+
+on:
+    pull_request:
+        paths:
+            - install.sh
+            - flake.nix
+            - flake.lock
+            - 'nix/**'
+            - .github/workflows/portable.yml
+
+permissions:
+    contents: read
+
+jobs:
+    clean-install:
+        # The curl test fetches a published commit from this repository.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        # The installer needs unprivileged user namespaces for Bubblewrap.
+        runs-on: ubuntu-22.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ github.event.pull_request.head.sha }}
+                  persist-credentials: false
+
+            - name: Install Bubblewrap
+              run: |
+                  if ! command -v bwrap; then
+                      sudo apt-get update
+                      sudo apt-get install -y --no-install-recommends bubblewrap
+                  fi
+
+            - name: Check for a clean VM and working user namespaces
+              run: |
+                  test ! -e /nix/store
+                  bwrap --unshare-pid --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true
+
+            - name: Test the curl installer without a system Nix store
+              env:
+                  REVISION: ${{ github.event.pull_request.head.sha }}
+              run: |
+                  log="$RUNNER_TEMP/portable.log"
+                  if ! bash nix/tests/install-codex-cloud.sh "$REVISION" >"$log" 2>&1; then
+                      tail -12 "$log" | sed -E 's@https?://[^ ]+@[URL]@g; s/^/::error::/'
+                      exit 1
+                  fi
+                  tail -25 "$log"
