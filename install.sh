@@ -9,7 +9,7 @@ Usage: ./install.sh [--headless] [--target PROFILE] [--dry-run]
   --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
   --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
                or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
-               codex-cloud installs tools only on x86_64 Linux, without activation.
+               codex-cloud links portable tools in ~/.local/bin on x86_64 Linux.
   --dry-run    Preview activation. Nix and checkout setup still run.
                For codex-cloud, print the plan without installing anything.
 
@@ -28,14 +28,16 @@ installCloud() (
   local flake=github:scalar0/home-manager/${HM_BRANCH:-master}
   local archiveHash=b409c55904c909ac3aeda3fb1253319f86a89ddd1ba31a5dec33d4a06414c72a
   local nixHash=6aaf87aa8f1e0af28d69a857f33683f9000cb844b510feaf501b41ebd3d56e03
-  local tool tmp var
+  local tool tmp var package link
+  local bin=$HOME/.local/bin
   local -a proxy=()
 
   [[ $system == x86_64-linux ]] || fail "codex-cloud requires x86_64 Linux."
   [[ -z $suffix ]] || fail "--headless does not apply to codex-cloud."
-  [[ $root == /* ]] || fail "HM_CLOUD_ROOT must be an absolute path."
+  [[ $root == /* && $root != *:* && $root != *';'* ]] ||
+    fail "HM_CLOUD_ROOT must be absolute and contain no library path separators."
   if [[ -n $preview ]]; then
-    printf 'Would build %s#codex-cloud under %s without activating Home Manager.\n' "$flake" "$root"
+    printf 'Would build %s#codex-cloud under %s and link tools in %s without activating Home Manager.\n' "$flake" "$root" "$bin"
     return
   fi
 
@@ -72,21 +74,48 @@ installCloud() (
     --bind "$root/store/nix" /nix --ro-bind "$root/nix" /tools/nix \
     /tools/nix --extra-experimental-features 'nix-command flakes' --store local \
     --option sandbox false --max-jobs 2 --cores 2 build --refresh --no-update-lock-file \
-    --out-link /nix/cloud "$flake#codex-cloud" "$flake#checks.x86_64-linux.codex-cloud"
+    --out-link /nix/portable "$flake#codex-cloud-portable" "$flake#checks.x86_64-linux.codex-cloud"
 
-  # Nix remounts the user-owned store at the absolute paths embedded in the tools.
+  package="$root/store$(readlink "$root/store/nix/portable")"
+  [[ -x $package/bin/fd ]] || fail "Missing portable bundle."
+  mkdir -p "$bin" "$root/runtime-cache"
+  # Check every destination before making the first link. Reinstallations
+  # switch a single pointer, so user-owned commands are never overwritten.
+  for tool in "$package"/bin/*; do
+    link="$bin/${tool##*/}"
+    if [[ -e $link || -L $link ]]; then
+      [[ -L $link && $(readlink "$link") == "$root/current/bin/${tool##*/}" ]] ||
+        fail "Existing command at $link. Move it before installing."
+    fi
+  done
+
+  "$package/bin/fd" --version
+  ln -s "$package" "$tmp/current"
+  mv -Tf "$tmp/current" "$root/current"
+  for tool in "$package"/bin/*; do
+    link="$bin/${tool##*/}"
+    if [[ ! -L $link ]]; then ln -sT "$root/current/bin/${tool##*/}" "$link"; fi
+  done
+  for tool in ripgreprc tmux.conf; do
+    link="$HOME/.$tool"
+    if [[ ! -e $link && ! -L $link ]]; then ln -sT "$root/current/$tool" "$link"; fi
+  done
+
+  # Keep the original launcher interface for shells without ~/.local/bin.
   cat >"$tmp/run" <<'RUN'
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -P -- "$(dirname -- "$0")" && pwd)
+export PATH="$root/current/bin:$PATH"
 if (($# == 0)); then set -- bash --noprofile --norc; fi
-exec "$root/nix" --extra-experimental-features 'nix-command flakes' \
-  shell --store "$root/store" --offline "$(readlink "$root/store/nix/cloud")" -c "$@"
+exec "$@"
 RUN
   chmod 755 "$tmp/run"
-  mv "$tmp/run" "$root/run"
-  "$root/run" fd --version
-  printf 'Run commands with %s/run COMMAND [ARGS...]\n' "$root"
+  mv -T "$tmp/run" "$root/run"
+  printf 'Installed portable tools in %s.\n' "$bin"
+  if [[ :$PATH: != *":$bin:"* ]]; then
+    printf 'Add %s to PATH or use %s/run COMMAND [ARGS...].\n' "$bin" "$root"
+  fi
 )
 
 # The official Nix installer unpacks an xz archive on Linux.
