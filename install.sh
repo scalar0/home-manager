@@ -28,9 +28,9 @@ installCloud() (
   local flake=github:scalar0/home-manager/${HM_BRANCH:-master}
   local archiveHash=b409c55904c909ac3aeda3fb1253319f86a89ddd1ba31a5dec33d4a06414c72a
   local nixHash=6aaf87aa8f1e0af28d69a857f33683f9000cb844b510feaf501b41ebd3d56e03
-  local tool tmp var package link
+  local tool tmp var package link resolver
   local bin=$HOME/.local/bin
-  local -a proxy=()
+  local -a network=()
 
   [[ $system == x86_64-linux ]] || fail "codex-cloud requires x86_64 Linux."
   [[ -z $suffix ]] || fail "--headless does not apply to codex-cloud."
@@ -63,9 +63,14 @@ installCloud() (
   # The host blocks nested Nix build namespaces. Isolate the build with
   # Bubblewrap instead, exposing only the store and cache for persistent writes.
   for var in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy; do
-    if [[ -n ${!var:-} ]]; then proxy+=(--setenv "$var" "${!var}"); fi
+    if [[ -n ${!var:-} ]]; then network+=(--setenv "$var" "${!var}"); fi
   done
-  bwrap --die-with-parent --unshare-pid --clearenv "${proxy[@]}" \
+  # On systemd-resolved hosts the symlink in /etc needs its target in /run.
+  if [[ -L /etc/resolv.conf && -f /etc/resolv.conf ]]; then
+    resolver=$(readlink -f /etc/resolv.conf)
+    if [[ $resolver == /run/* ]]; then network+=(--ro-bind "$resolver" "$resolver"); fi
+  fi
+  bwrap --die-with-parent --unshare-pid --clearenv "${network[@]}" \
     --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/bin /bin \
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --dev /dev --proc /proc \
     --tmpfs /tmp --dir /tmp/home --chdir /tmp --setenv HOME /tmp/home \
