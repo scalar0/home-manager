@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Opt-in network test for a published commit. Run from a host with user namespaces.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "${BASH_SOURCE[0]}:$LINENO failed" >&2' ERR
 
 export HM_BRANCH=${1:?Pass a full commit SHA}
 [[ $HM_BRANCH =~ ^[0-9a-f]{40}$ ]]

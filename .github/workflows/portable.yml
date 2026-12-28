@@ -41,4 +41,9 @@ jobs:
               env:
                   REVISION: ${{ github.event.pull_request.head.sha }}
               run: |
-                  bash nix/tests/install-codex-cloud.sh "$REVISION"
+                  log="$RUNNER_TEMP/portable.log"
+                  if ! bash nix/tests/install-codex-cloud.sh "$REVISION" >"$log" 2>&1; then
+                      tail -12 "$log" | sed -E 's@https?://[^ ]+@[URL]@g; s/^/::error::/'
+                      exit 1
+                  fi
+                  tail -25 "$log"

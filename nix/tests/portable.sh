@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Run in a new shell outside the build namespace, with the installed PATH.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "${BASH_SOURCE[0]}:$LINENO failed" >&2' ERR
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
