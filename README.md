@@ -309,3 +309,18 @@ Login credentials stay in `~/.claude` and `~/.codex` and never enter the reposit
 
 Keep credentials out of tracked settings and Nix files.
 The Nix store gives read access to all local users.
+
+### Disposable cloud hosts
+
+The `x86_64-linux-cloud` profile is for the image builder. It fixes the account
+to `dev` and uses a pinned checkout at `/home/dev/.config/home-manager`.
+Build the activation package with
+`nix build .#homeConfigurations.x86_64-linux-cloud.activationPackage`.
+Run its `activate` as `dev` with that checkout present and a writable home.
+The image supplies a memory-backed home, including settings and login files.
+Use `/work` for clones and large build outputs.
+
+From the VM, use `gh auth login --hostname github.com --git-protocol https --web`,
+then `dev-private` to fetch optional Codex rules. Sign in to other services on
+demand. Cloud activation never contacts a private repository. Existing headless
+profiles retain their SSH configuration and automatic rules checkout.

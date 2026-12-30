@@ -56,7 +56,15 @@
             };
           };
         in
-        variants system false // lib.optionalAttrs (lib.elem system linux) (variants "${system}-wsl2" true);
+        variants system false
+        // lib.optionalAttrs (lib.elem system linux) (variants "${system}-wsl2" true)
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          x86_64-linux-cloud = {
+            inherit system;
+            headless = true;
+            wsl2 = false;
+          };
+        };
       mkHome =
         profile:
         {
@@ -68,17 +76,27 @@
           pkgs = packagesFor.${system};
           homeRoot = if pkgs.stdenv.hostPlatform.isDarwin then "/Users" else "/home";
           windowsIntegration = wsl2 && !headless;
-          account = rec {
-            username = fromEnv "USER" "user";
-            homeDirectory = fromEnv "HOME" "${homeRoot}/${username}";
-            checkout = fromEnv "HM_CHECKOUT" "${homeDirectory}/.config/home-manager";
-          };
+          cloud = profile == "x86_64-linux-cloud";
+          account =
+            if cloud then
+              {
+                username = "dev";
+                homeDirectory = "/home/dev";
+                checkout = "/home/dev/.config/home-manager";
+              }
+            else
+              rec {
+                username = fromEnv "USER" "user";
+                homeDirectory = fromEnv "HOME" "${homeRoot}/${username}";
+                checkout = fromEnv "HM_CHECKOUT" "${homeDirectory}/.config/home-manager";
+              };
         in
         home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           extraSpecialArgs = {
             inherit
               account
+              cloud
               profile
               wsl2
               headless

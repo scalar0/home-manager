@@ -3,6 +3,7 @@
   pkgs,
   lib,
   account,
+  cloud,
   headless,
   windowsIntegration,
   gitSsh,
@@ -16,6 +17,24 @@ let
   rules = lib.escapeShellArg "${env.codexHome}/rules";
 in
 {
+  # Fetch private rules explicitly, only after interactive GitHub sign-in.
+  home.packages = lib.optional cloud (
+    pkgs.writeShellApplication {
+      name = "dev-private";
+      runtimeInputs = [
+        pkgs.gh
+        pkgs.git
+      ];
+      text = ''
+        gh auth status --hostname github.com
+        if [[ ! -e ${rules} ]]; then
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            clone https://github.com/scalar0/rules.git ${rules}
+        fi
+      '';
+    }
+  );
+
   home.file = {
     ".claude/CLAUDE.md".source = linkFromCheckout "nix/files/agents/AGENTS.md";
     # The 1Password plugin launches the desktop MCP server. Keep the shared file intact.
@@ -61,17 +80,17 @@ in
       unset -f linkAgentSettings ensureLink
     '';
 
-    codexRules =
-      lib.hm.dag.entryAfter [ (if windowsIntegration then "windowsGit" else "linkGeneration") ]
-        ''
-          # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
-          if [[ ! -d ${rules} ]]; then
-            run env PATH=/usr/bin:/bin \
-              GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSsh} -o BatchMode=yes -o ConnectTimeout=15"} \
-              ${pkgs.coreutils}/bin/timeout 120 \
-              ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${rules} \
-              || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
-          fi
-        '';
+    codexRules = lib.mkIf (!cloud) (
+      lib.hm.dag.entryAfter [ (if windowsIntegration then "windowsGit" else "linkGeneration") ] ''
+        # BatchMode stops SSH prompts, and the time limit stops a wait on the SSH agent.
+        if [[ ! -d ${rules} ]]; then
+          run env PATH=/usr/bin:/bin \
+            GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSsh} -o BatchMode=yes -o ConnectTimeout=15"} \
+            ${pkgs.coreutils}/bin/timeout 120 \
+            ${pkgs.git}/bin/git clone git@github.com:scalar0/rules.git ${rules} \
+            || warnEcho "Cannot clone the Codex rules. Check GitHub SSH access, then switch again."
+        fi
+      ''
+    );
   };
 }
