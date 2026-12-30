@@ -7,7 +7,7 @@ title: Home Manager for Linux, macOS and WSL2
 [install.sh](install.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
 The profiles share Bash, command-line tools, Git settings, Claude Code and Codex.
 Each project supplies its development tools through its flake.
-For portable tools on a managed VM, see [Codex Cloud tools](#codex-cloud-tools).
+For Codex Cloud, Claude Cloud and other managed VMs, see [Portable tools](#portable-tools).
 
 ## Install once
 
@@ -16,10 +16,10 @@ Review [install.sh](install.sh), then run one of these commands as your regular 
 ### Desktop with 1Password
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --desktop
 ```
 
-### Terminal only
+### Headless
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --headless
@@ -27,7 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install
 
 ### Setup steps
 
-If you already have the checkout, run `./install.sh` or `./install.sh --headless` from its root.
+If you already have the checkout, run `./install.sh --desktop` or `./install.sh --headless` from its root.
+Running `./install.sh` alone still selects desktop. These flags select the Home Manager profile and leave network tags unchanged.
 Start with curl and the standard system tools, including Bash and tar.
 You do not need Git, Nix or a checkout.
 Use systemd on Linux.
@@ -82,6 +83,7 @@ WSL2 uses the Linux Nix system with extra modules.
 | WSL2 x86_64   | `x86_64-linux-wsl2`  | `x86_64-unknown-linux-wsl2`  |
 | WSL2 ARM64    | `aarch64-linux-wsl2` | `aarch64-unknown-linux-wsl2` |
 
+The desktop profiles use the names above, including when you pass `--desktop`.
 Each profile also has a `-headless` variant, such as `x86_64-linux-wsl2-headless`.
 The installer adds this suffix when you pass `--headless`.
 For a custom WSL2 kernel without a WSL2 marker, select the WSL2 profile explicitly.
@@ -201,32 +203,40 @@ Pass `--sort path` when you need stable output order.
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
 
-## Codex Cloud tools
+## Portable tools
 
-Use this Bash install script for Codex Cloud environments on x86_64 Linux.
-It works outside a checkout, including in projects with their own flake.
+Use the same setup command on Codex Cloud and Claude Cloud when the host meets the requirements below.
+The `--portable` flag installs Nix and 15 shared CLI tools without cloning the repository or activating a Home Manager profile.
+Use it on its own or with `--dry-run`. The `--desktop`, `--headless` and `--target` options select Home Manager profiles.
 
 ```bash
 set -eo pipefail
 curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh |
-    bash -s -- --target codex-cloud
+    bash -s -- --portable
 ```
 
 For reproducible installs, export `HM_BRANCH` with the full reviewed commit SHA and replace `master` in the URL with `$HM_BRANCH`.
-This pins both the script and the flake. The cloud target always fetches the published flake, even when running `./install.sh` locally.
+This pins both the script and the flake. Even when run from a checkout, `./install.sh --portable` fetches the published flake and ignores the current project's flake.
 Use `--dry-run` to print the plan without downloading anything.
 
-Installation requires Bash, curl, unzip, sha256sum, Bubblewrap, user and mount namespaces, GitHub downloads and `cache.nixos.org`.
-The installer verifies the pinned Nix Portable download and builds the [shared tools](nix/tools.nix) in a private store under `/workspace/.setup/codex-cloud`.
-Set `HM_CLOUD_ROOT` to an absolute path to change this location.
+Installation requires x86_64 Linux, Bash, curl, unzip, sha256sum, Bubblewrap, permission to create user and mount namespaces, GitHub downloads and `cache.nixos.org`.
+The installer verifies the pinned Nix Portable download and builds the [shared tools](nix/tools.nix) in a private store.
 Bubblewrap gives the build an empty home and no access to the checkout.
-The nested Nix sandbox is disabled for this build process because the cloud kernel blocks it. Use a trusted revision.
+The nested Nix sandbox is disabled for this build process. Use a trusted revision.
+
+Fresh installs use `~/.local/share/home-manager/portable` or `$XDG_DATA_HOME/home-manager/portable` when set.
+If the runtime makes your home read-only after setup, export `HM_PORTABLE_ROOT` with an absolute path in persistent, writable storage before installation.
+For example, on a host with a private `/workspace`, use `export HM_PORTABLE_ROOT=/workspace/.setup/portable`.
+The setup step needs write access to `~/.local/bin`.
+
+**Upgrading an existing installation.** Replace `--target codex-cloud` with `--portable` in your setup script.
+The installer reuses the previous store when the managed `nix` and `fd` links still point to it.
+If the links are missing, set `HM_PORTABLE_ROOT` to the previous install directory. The old `HM_CLOUD_ROOT` variable also works when `HM_PORTABLE_ROOT` is unset.
 
 ### Use the tools
 
-The installer links `nix` and 15 shared commands into `~/.local/bin`, already on the Codex agent's `PATH`.
-Use them directly in new shells and agent commands. If a terminal lacks that directory on `PATH`, run `export PATH="$HOME/.local/bin:$PATH"`.
-The existing `/workspace/.setup/codex-cloud/run COMMAND` interface also works.
+The installer links the commands into `~/.local/bin`. If your environment omits that directory from `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to the runtime environment.
+You can also use the `run` launcher in the installation directory, for example `~/.local/share/home-manager/portable/run fd --version` with the default location.
 
 ```bash
 fd --version
@@ -237,7 +247,7 @@ nix config show store
 nix eval --offline --expr '6 * 7'
 ```
 
-The 15 shared tools use their own loader and libraries from the workspace. They need no mount namespace or Nix process at runtime.
+The 15 shared tools use their own loader and libraries from the private store. They need no mount namespace or Nix process at runtime.
 Keep the store with the environment snapshot. Bazelisk and Aspect can still need network access to download project tools.
 
 The `nix` wrapper runs the verified CLI with `nix-command` and `flakes` enabled.
@@ -251,7 +261,7 @@ This target skips Home Manager activation and leaves the shell startup files, Gi
 
 ### Verify the installer
 
-From this checkout, run `bash nix/tests/install-codex-cloud.sh COMMIT_SHA` with a full commit SHA available on GitHub.
+From this checkout, run `bash nix/tests/install-portable.sh COMMIT_SHA` with a full commit SHA available on GitHub.
 This network test uses an empty home, cache and store. It checks installation, reinstallation and conflicts.
 After installing on the VM, run `bash nix/tests/portable.sh` from a fresh agent command with the normal sandbox and inherited `PATH`.
 This checks all 16 commands, including offline flake evaluation, a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.

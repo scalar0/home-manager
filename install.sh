@@ -3,17 +3,21 @@ set -euo pipefail
 
 usage() {
   cat <<'HELP'
-Usage: ./install.sh [--headless] [--target PROFILE] [--dry-run]
+Usage: ./install.sh [--desktop | --headless] [--target PROFILE] [--dry-run]
+       ./install.sh --portable [--dry-run]
 
   Install Nix if missing, prepare the checkout and activate the first generation.
+  --desktop    Use 1Password desktop integration (default).
   --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
+  --portable   Link tools in ~/.local/bin on x86_64 Linux without activating a home.
+               Set HM_PORTABLE_ROOT to choose a private store location.
   --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
                or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
-               codex-cloud links portable tools in ~/.local/bin on x86_64 Linux.
   --dry-run    Preview activation. Nix and checkout setup still run.
-               For codex-cloud, print the plan without installing anything.
+               With --portable, print the plan without installing anything.
 
-  After installation use nix run .#switch, nix run .#update or nix run .#upgrade.
+  Manage a home with nix run .#switch, .#update or .#upgrade.
+  Rerun --portable to update the portable tools.
 HELP
 }
 
@@ -22,27 +26,37 @@ fail() {
   exit 2
 }
 
-# Build only the cloud package. Never source the caller's flake or activate a home.
-installCloud() (
-  local root=${HM_CLOUD_ROOT:-/workspace/.setup/codex-cloud}
+# Build only the portable package. Never source the caller's flake or activate a home.
+installPortable() (
+  local root=${HM_PORTABLE_ROOT:-${HM_CLOUD_ROOT:-}}
   local flake=github:scalar0/home-manager/${HM_BRANCH:-master}
   local archiveHash=b409c55904c909ac3aeda3fb1253319f86a89ddd1ba31a5dec33d4a06414c72a
   local nixHash=6aaf87aa8f1e0af28d69a857f33683f9000cb844b510feaf501b41ebd3d56e03
-  local tool tmp var package link resolver
+  local tool tmp var package link resolver previous
   local bin=$HOME/.local/bin
   local -a network=()
 
-  [[ $system == x86_64-linux ]] || fail "codex-cloud requires x86_64 Linux."
-  [[ -z $suffix ]] || fail "--headless does not apply to codex-cloud."
+  [[ $system == x86_64-linux ]] || fail "--portable requires x86_64 Linux."
+  # Reuse an existing installation even when its original setup directory differs.
+  if [[ -z $root && -L $bin/nix && -L $bin/fd ]]; then
+    link=$(readlink "$bin/nix")
+    previous=${link%/current/bin/nix}
+    if [[ $link == /*/current/bin/nix && -O $previous && -L $previous/current &&
+      $(readlink "$previous/current") == "$previous/store/nix/store/"* &&
+      $(readlink "$bin/fd") == "$previous/current/bin/fd" ]]; then
+      root=$previous
+    fi
+  fi
+  root=${root:-${XDG_DATA_HOME:-$HOME/.local/share}/home-manager/portable}
   [[ $root == /* && $root != *:* && $root != *';'* ]] ||
-    fail "HM_CLOUD_ROOT must be absolute and contain no library path separators."
+    fail "HM_PORTABLE_ROOT must be absolute and contain no library path separators."
   if [[ -n $preview ]]; then
-    printf 'Would build %s#codex-cloud under %s and link tools in %s without activating Home Manager.\n' "$flake" "$root" "$bin"
+    printf 'Would build %s#portable under %s and link tools in %s without activating Home Manager.\n' "$flake" "$root" "$bin"
     return
   fi
 
   for tool in curl unzip sha256sum bwrap; do
-    command -v "$tool" >/dev/null || fail "codex-cloud requires $tool."
+    command -v "$tool" >/dev/null || fail "--portable requires $tool."
   done
   umask 077
   mkdir -p "$root/store/nix" "$root/cache"
@@ -60,8 +74,8 @@ installCloud() (
     mv "$tmp/nix" "$root/nix"
   fi
 
-  # The host blocks nested Nix build namespaces. Isolate the build with
-  # Bubblewrap instead, exposing only the store and cache for persistent writes.
+  # Managed hosts can block nested build namespaces. Isolate the build with
+  # Bubblewrap, exposing only the store and cache for persistent writes.
   for var in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy; do
     if [[ -n ${!var:-} ]]; then network+=(--setenv "$var" "${!var}"); fi
   done
@@ -79,7 +93,7 @@ installCloud() (
     --bind "$root/store/nix" /nix --ro-bind "$root/nix" /tools/nix \
     /tools/nix --extra-experimental-features 'nix-command flakes' --store local \
     --option sandbox false --max-jobs 2 --cores 2 build --refresh --no-update-lock-file \
-    --out-link /nix/portable "$flake#codex-cloud-portable" "$flake#checks.x86_64-linux.codex-cloud"
+    --out-link /nix/portable "$flake#portable" "$flake#checks.x86_64-linux.portable"
 
   package="$root/store$(readlink "$root/store/nix/portable")"
   [[ -x $package/bin/fd ]] || fail "Missing portable bundle."
@@ -182,7 +196,7 @@ prepareCheckout() {
 }
 
 main() {
-  local target='' suffix='' preview='' host system nixSystem
+  local target='' mode='' preview='' host system nixSystem
   while (($#)); do
     case $1 in
     --help | -h)
@@ -190,12 +204,13 @@ main() {
       exit 0
       ;;
     --target)
-      [[ -n ${2-} ]] || fail "Missing profile after --target."
+      [[ -n ${2-} && $2 != -* ]] || fail "Missing profile after --target."
       target=$2
       shift 2
       ;;
-    --headless)
-      suffix=-headless
+    --desktop | --headless | --portable)
+      [[ -z $mode || $mode == "$1" ]] || fail "Choose one of --desktop, --headless or --portable."
+      mode=$1
       shift
       ;;
     --dry-run | -n)
@@ -215,8 +230,9 @@ main() {
   *) fail "Unsupported host '$host'." ;;
   esac
 
-  if [[ $target == codex-cloud ]]; then
-    installCloud
+  if [[ $mode == --portable ]]; then
+    [[ -z $target ]] || fail "--portable cannot be combined with --target."
+    installPortable
     return
   fi
   if [[ -e $HOME/.config/home-manager-profile ]]; then
@@ -254,7 +270,8 @@ main() {
     fail "The installed Nix system does not match $system."
 
   prepareCheckout
-  set -- --profile "$target$suffix"
+  if [[ $mode == --headless ]]; then target+=-headless; fi
+  set -- --profile "$target"
   if [[ -n $preview ]]; then set -- "$@" "$preview"; fi
   exec nix run .#switch -- "$@"
 }
