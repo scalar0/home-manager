@@ -77,6 +77,7 @@ reject
 SYSTEM=aarch64-darwin
 reject --target codex-cloud --dry-run
 expect "$switch$SYSTEM"
+expect "$switch$SYSTEM" --desktop --target aarch64-apple-darwin
 expect "$switch$SYSTEM-headless" --target aarch64-apple-darwin --headless
 reject --target aarch64-darwin-wsl2
 
@@ -85,16 +86,20 @@ for arch in aarch64 x86_64; do
   if [[ $arch == aarch64 ]]; then reject --target codex-cloud --dry-run; fi
   KERNEL=6.14.0-generic
   expect "$switch$SYSTEM"
+  expect "$switch$SYSTEM" --target "$arch-unknown-linux" --desktop
   expect "$switch$SYSTEM-headless" --headless --target "$arch-unknown-linux"
   expect "$switch$SYSTEM-wsl2" --target "$arch-unknown-linux-wsl2"
   KERNEL=6.6.87.2-microsoft-standard-WSL2
   expect "$switch$SYSTEM-wsl2"
+  expect "$switch$SYSTEM-wsl2 --dry-run" --desktop --dry-run
   expect "$switch$SYSTEM-wsl2-headless" --headless
   expect "$switch$SYSTEM" --target "$SYSTEM"
 done
 
 KERNEL=5.4.72-microsoft-standard
 expect "$switch$SYSTEM-wsl2 --dry-run" --dry-run
+reject --desktop --headless
+reject --headless --desktop
 reject switch
 reject update
 reject upgrade
@@ -122,6 +127,7 @@ reject
 
 # Cloud setup is independent of the host profile and never needs a checkout.
 export HM_CLOUD_ROOT="$work/cloud"
+reject --desktop --target codex-cloud --dry-run
 reject --target codex-cloud --headless
 HM_CLOUD_ROOT=relative reject --target codex-cloud --dry-run
 : >"$LOG"

@@ -3,9 +3,11 @@ set -euo pipefail
 
 usage() {
   cat <<'HELP'
-Usage: ./install.sh [--headless] [--target PROFILE] [--dry-run]
+Usage: ./install.sh [--desktop | --headless] [--target PROFILE] [--dry-run]
+       ./install.sh --target codex-cloud [--dry-run]
 
   Install Nix if missing, prepare the checkout and activate the first generation.
+  --desktop    Use 1Password desktop integration (default).
   --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
   --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
                or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
@@ -33,7 +35,6 @@ installCloud() (
   local -a network=()
 
   [[ $system == x86_64-linux ]] || fail "codex-cloud requires x86_64 Linux."
-  [[ -z $suffix ]] || fail "--headless does not apply to codex-cloud."
   [[ $root == /* && $root != *:* && $root != *';'* ]] ||
     fail "HM_CLOUD_ROOT must be absolute and contain no library path separators."
   if [[ -n $preview ]]; then
@@ -182,7 +183,7 @@ prepareCheckout() {
 }
 
 main() {
-  local target='' suffix='' preview='' host system nixSystem
+  local target='' mode='' preview='' host system nixSystem
   while (($#)); do
     case $1 in
     --help | -h)
@@ -194,8 +195,9 @@ main() {
       target=$2
       shift 2
       ;;
-    --headless)
-      suffix=-headless
+    --desktop | --headless)
+      [[ -z $mode || $mode == "$1" ]] || fail "Choose either --desktop or --headless."
+      mode=$1
       shift
       ;;
     --dry-run | -n)
@@ -216,6 +218,7 @@ main() {
   esac
 
   if [[ $target == codex-cloud ]]; then
+    [[ -z $mode ]] || fail "$mode does not apply to codex-cloud."
     installCloud
     return
   fi
@@ -254,7 +257,8 @@ main() {
     fail "The installed Nix system does not match $system."
 
   prepareCheckout
-  set -- --profile "$target$suffix"
+  if [[ $mode == --headless ]]; then target+=-headless; fi
+  set -- --profile "$target"
   if [[ -n $preview ]]; then set -- "$@" "$preview"; fi
   exec nix run .#switch -- "$@"
 }

@@ -16,10 +16,10 @@ Review [install.sh](install.sh), then run one of these commands as your regular 
 ### Desktop with 1Password
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --desktop
 ```
 
-### Terminal only
+### Headless
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --headless
@@ -27,7 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install
 
 ### Setup steps
 
-If you already have the checkout, run `./install.sh` or `./install.sh --headless` from its root.
+If you already have the checkout, run `./install.sh --desktop` or `./install.sh --headless` from its root.
+Running `./install.sh` alone still selects desktop. These flags select the Home Manager profile and leave network tags unchanged.
 Start with curl and the standard system tools, including Bash and tar.
 You do not need Git, Nix or a checkout.
 Use systemd on Linux.
@@ -82,6 +83,7 @@ WSL2 uses the Linux Nix system with extra modules.
 | WSL2 x86_64   | `x86_64-linux-wsl2`  | `x86_64-unknown-linux-wsl2`  |
 | WSL2 ARM64    | `aarch64-linux-wsl2` | `aarch64-unknown-linux-wsl2` |
 
+The desktop profiles use the names above, including when you pass `--desktop`.
 Each profile also has a `-headless` variant, such as `x86_64-linux-wsl2-headless`.
 The installer adds this suffix when you pass `--headless`.
 For a custom WSL2 kernel without a WSL2 marker, select the WSL2 profile explicitly.
@@ -205,6 +207,8 @@ For a one-off command, use `nix shell nixpkgs#<package>`.
 
 Use this Bash install script for Codex Cloud environments on x86_64 Linux.
 It works outside a checkout, including in projects with their own flake.
+The portable bundle installs tools without activating a Home Manager profile.
+Use `--target codex-cloud` on its own, without `--desktop` or `--headless`.
 
 ```bash
 set -eo pipefail
