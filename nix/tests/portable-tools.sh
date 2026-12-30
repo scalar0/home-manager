@@ -17,6 +17,6 @@ done
 
 # Exercise the bundle directly so a tool from the builder's PATH cannot mask a failure.
 mkdir sample
-echo '{"name":"codex-cloud"}' >sample/input.json
+echo '{"name":"portable"}' >sample/input.json
 test "$("$bin/fd" --type f --extension json . sample)" = sample/input.json
-"$bin/rg" --no-config codex-cloud sample/input.json | "$bin/jq" -e '.name == "codex-cloud"'
+"$bin/rg" --no-config portable sample/input.json | "$bin/jq" -e '.name == "portable"'

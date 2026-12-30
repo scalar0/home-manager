@@ -89,10 +89,10 @@
           modules = [ ./nix/home.nix ] ++ lib.optional wsl2 ./nix/modules/wsl2.nix;
         };
       homes = lib.mapAttrs mkHome (lib.mergeAttrsList (map profilesFor systems));
-      cloudPkgs = packagesFor.x86_64-linux;
-      codexCloud = cloudPkgs.buildEnv {
-        name = "codex-cloud";
-        paths = import ./nix/tools.nix { pkgs = cloudPkgs; };
+      portablePkgs = packagesFor.x86_64-linux;
+      sharedTools = portablePkgs.buildEnv {
+        name = "shared-tools";
+        paths = import ./nix/tools.nix { pkgs = portablePkgs; };
         pathsToLink = [ "/bin" ];
       };
       apps = forEachSystem (
@@ -112,12 +112,12 @@
           home-manager = home-manager.packages.${system}.default;
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
-          codex-cloud = codexCloud;
-          codex-cloud-portable =
-            cloudPkgs.runCommand "codex-cloud-portable"
+          tools = sharedTools;
+          portable =
+            portablePkgs.runCommand "portable"
               {
-                nativeBuildInputs = [ cloudPkgs.patchelf ];
-                bundle = codexCloud;
+                nativeBuildInputs = [ portablePkgs.patchelf ];
+                bundle = sharedTools;
               }
               ''
                 bash ${./nix/portable.sh}
@@ -148,9 +148,9 @@
           native = homes.${system}.activationPackage;
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
-          codex-cloud = cloudPkgs.runCommand "check-codex-cloud" { } ''
-            bin=${codexCloud}/bin
-            bash ${./nix/tests/codex-cloud.sh} "$bin"
+          portable = portablePkgs.runCommand "check-portable" { } ''
+            bin=${sharedTools}/bin
+            bash ${./nix/tests/portable-tools.sh} "$bin"
             touch "$out"
           '';
         }

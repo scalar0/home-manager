@@ -6,7 +6,7 @@ set -euo pipefail
 checkout=$(cd "$1" && pwd -P)
 work=$(mktemp -d)
 export HOME="$work/home"
-unset HM_BRANCH
+unset HM_BRANCH HM_PORTABLE_ROOT HM_CLOUD_ROOT XDG_DATA_HOME
 cd "$work"
 export PATH="$work:$PATH" LOG="$work/log" EXPECTED_CHECKOUT="$checkout"
 export NIX_CONFIG='warn-dirty = false'
@@ -75,7 +75,7 @@ KERNEL=25.0.0
 SYSTEM=x86_64-darwin
 reject
 SYSTEM=aarch64-darwin
-reject --target codex-cloud --dry-run
+reject --portable --dry-run
 expect "$switch$SYSTEM"
 expect "$switch$SYSTEM" --desktop --target aarch64-apple-darwin
 expect "$switch$SYSTEM-headless" --target aarch64-apple-darwin --headless
@@ -83,7 +83,7 @@ reject --target aarch64-darwin-wsl2
 
 for arch in aarch64 x86_64; do
   SYSTEM=$arch-linux
-  if [[ $arch == aarch64 ]]; then reject --target codex-cloud --dry-run; fi
+  if [[ $arch == aarch64 ]]; then reject --portable --dry-run; fi
   KERNEL=6.14.0-generic
   expect "$switch$SYSTEM"
   expect "$switch$SYSTEM" --target "$arch-unknown-linux" --desktop
@@ -100,6 +100,12 @@ KERNEL=5.4.72-microsoft-standard
 expect "$switch$SYSTEM-wsl2 --dry-run" --dry-run
 reject --desktop --headless
 reject --headless --desktop
+reject --target codex-cloud --dry-run
+reject --target --portable
+reject --portable --target "$SYSTEM" --dry-run
+reject --target "$SYSTEM" --portable --dry-run
+reject --desktop --portable --dry-run
+reject --portable --headless --dry-run
 reject switch
 reject update
 reject upgrade
@@ -125,32 +131,43 @@ mv "$work/saved" "$EXPECTED_CHECKOUT/install.sh"
 echo "$SYSTEM-headless" >"$HOME/.config/home-manager-profile"
 reject
 
-# Cloud setup is independent of the host profile and never needs a checkout.
-export HM_CLOUD_ROOT="$work/cloud"
-reject --desktop --target codex-cloud --dry-run
-reject --target codex-cloud --headless
-HM_CLOUD_ROOT=relative reject --target codex-cloud --dry-run
+# Portable setup is independent of saved profiles and provider workspace paths.
+HM_PORTABLE_ROOT=relative reject --portable --dry-run
+HM_PORTABLE_ROOT=/tmp/a:b reject --portable --dry-run
 : >"$LOG"
-plan=$(HM_BRANCH=feature/tools bash -s -- --target codex-cloud --dry-run <"$script")
-[[ $plan == *github:scalar0/home-manager/feature/tools#codex-cloud* ]]
-[[ ! -e $HM_CLOUD_ROOT && ! -s $LOG ]]
+plan=$(bash "$script" --portable --dry-run)
+[[ $plan == *"$HOME/.local/share/home-manager/portable"* && ! -e $HOME/.local ]]
+plan=$(XDG_DATA_HOME="$work/data" bash "$script" -n --portable)
+[[ $plan == *"$work/data/home-manager/portable"* && ! -e $work/data ]]
+plan=$(HM_CLOUD_ROOT="$work/previous" bash "$script" --portable -n)
+[[ $plan == *"$work/previous"* && ! -e $work/previous ]]
+# Ignore an unrelated installation with a similarly named current link.
+mkdir -p "$HOME/.local/bin" "$work/other"
+ln -s "$work/other/tools" "$work/other/current"
+for tool in fd nix; do ln -s "$work/other/current/bin/$tool" "$HOME/.local/bin/$tool"; done
+plan=$(bash "$script" --portable -n)
+[[ $plan == *"$HOME/.local/share/home-manager/portable"* ]]
+export HM_PORTABLE_ROOT="$work/portable"
+plan=$(HM_BRANCH=feature/tools HM_CLOUD_ROOT="$work/previous" bash -s -- --portable --dry-run <"$script")
+[[ $plan == *github:scalar0/home-manager/feature/tools#portable* && $plan == *"$HM_PORTABLE_ROOT"* ]]
+[[ ! -e $HM_PORTABLE_ROOT && ! -s $LOG ]]
 
 # A corrupt download must stop before extraction or execution.
-mkdir cloud-stubs
-printf '#!%s\n' "$(command -v bash)" >cloud-stubs/curl
-cat >>cloud-stubs/curl <<'STUB'
+mkdir portable-stubs
+printf '#!%s\n' "$(command -v bash)" >portable-stubs/curl
+cat >>portable-stubs/curl <<'STUB'
 set -eu
 while [[ $1 != -o ]]; do shift; done
 echo corrupt >"$2"
 touch "$HOME/downloaded"
 STUB
 for tool in bwrap unzip; do
-  printf '#!%s\necho unexpected >>"%s"\nexit 1\n' "$(command -v bash)" "$LOG" >"cloud-stubs/$tool"
+  printf '#!%s\necho unexpected >>"%s"\nexit 1\n' "$(command -v bash)" "$LOG" >"portable-stubs/$tool"
 done
-chmod +x cloud-stubs/*
-PATH="$work/cloud-stubs:$PATH" reject --target codex-cloud
-[[ -f $HOME/downloaded && ! -e $HM_CLOUD_ROOT/nix && ! -e $HM_CLOUD_ROOT/run ]]
-unset HM_CLOUD_ROOT
+chmod +x portable-stubs/*
+PATH="$work/portable-stubs:$PATH" reject --portable
+[[ -f $HOME/downloaded && ! -e $HM_PORTABLE_ROOT/nix && ! -e $HM_PORTABLE_ROOT/run ]]
+unset HM_PORTABLE_ROOT
 
 # Pipe the script from an unrelated flake with no Git, Nix or xz on PATH.
 # Keep the real installer and package manager out of this test.
