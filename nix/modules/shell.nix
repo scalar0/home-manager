@@ -2,7 +2,6 @@
   config,
   pkgs,
   lib,
-  env,
   ...
 }:
 {
@@ -55,8 +54,8 @@
   };
 
   home.sessionPath = [
-    "${env.home}/.nix-profile/bin"
-    env.localBin
+    "${config.home.homeDirectory}/.nix-profile/bin"
+    "${config.home.homeDirectory}/.local/bin"
   ];
 
   programs.dircolors.enable = true;

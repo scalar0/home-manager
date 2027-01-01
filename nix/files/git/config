@@ -1,13 +1,10 @@
-# Home Manager adds 1Password settings to this file on native Linux and macOS.
-# WSL reads the Windows copy. Git reads ~/.gitconfig after this file.
+# Portable settings shared by Home Manager and the Windows copy.
 [gpg]
   format = ssh
 [commit]
-  gpgsign = true
   template = ~/.config/git/.gitcommit
 [core]
   autocrlf = input
-  editor = code --wait
 [grep]
   lineNumber = true
   column = true
@@ -20,9 +17,6 @@
 [rerere]
   enabled = true
   autoUpdate = true
-[diff]
-  guitool = vscode
-  tool = vscode
 [merge]
   conflictStyle = diff3
 [push]
@@ -31,6 +25,3 @@
   defaultBranch = master
 [pull]
   rebase = false
-# The identity rules name private accounts, so they live in a private file.
-[include]
-  path = ~/.config/git/identities.gitconfig

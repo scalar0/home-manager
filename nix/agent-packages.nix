@@ -1,10 +1,6 @@
-{ pkgs }:
+{ pkgs, releaseTarget }:
 let
-  inherit (pkgs.stdenv) hostPlatform;
   pins = pkgs.lib.importJSON ./agents.lock.json;
-  target = "${hostPlatform.parsed.cpu.name}-${
-    if hostPlatform.isDarwin then "apple-darwin" else "unknown-linux-musl"
-  }";
   inherit (pins.codex) version;
 in
 {
@@ -18,8 +14,8 @@ in
         inherit version;
         meta.mainProgram = "codex";
         src = pkgs.fetchurl {
-          url = "https://releases.openai.com/codex/releases/${version}/codex-package-${target}.tar.gz";
-          sha256 = pins.codex.sha256.${target};
+          url = "https://releases.openai.com/codex/releases/${version}/codex-package-${releaseTarget}.tar.gz";
+          sha256 = pins.codex.sha256.${releaseTarget};
         };
         nativeBuildInputs = [ pkgs.installShellFiles ];
       }

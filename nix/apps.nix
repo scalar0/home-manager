@@ -13,11 +13,11 @@ let
           pkgs.coreutils
         ];
         text = ''
-          if [[ ! -f flake.nix || ! -f nix/home.nix ]]; then
-            echo "Run nix run .#${name} from the Home Manager checkout." >&2
+          # The agent settings link to this checkout.
+          if [[ ! . -ef $HOME/.config/home-manager ]]; then
+            echo "Run nix run .#${name} from $HOME/.config/home-manager." >&2
             exit 2
           fi
-          export HM_CHECKOUT=$PWD
         ''
         + text;
       }
@@ -37,11 +37,6 @@ let
         exit 2
         ;;
     esac
-    # A previous WSL2 generation may have linked this directory into Windows.
-    if [[ $profile != *-wsl2 && -L $HOME/.config/git && $(readlink "$HOME/.config/git") == /mnt/* ]]; then
-      echo "Git settings point into Windows. Move the link before using local Git settings." >&2
-      exit 2
-    fi
   '';
 in
 {
@@ -58,17 +53,13 @@ in
             profile=$2
             shift 2
             ;;
-          --upgrade)
-            echo "Use nix run .#upgrade -- --agents to refresh and apply just the agent pins." >&2
-            exit 2
-            ;;
           *) break ;;
         esac
       done
     ''
     + selectProfile
     + ''
-      printf 'Applying %s from %s\n' "$profile" "$HM_CHECKOUT"
+      printf 'Applying %s\n' "$profile"
       exec nix run .#home-manager -- switch -b pre-hm --impure --flake ".#$profile" "$@"
     ''
   );

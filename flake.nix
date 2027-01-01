@@ -35,66 +35,60 @@
         }
       );
 
-      # Pure checks use a placeholder account because getEnv returns empty strings.
-      fromEnv =
-        key: fallback:
-        let
-          value = builtins.getEnv key;
-        in
-        if value == "" then fallback else value;
       profilesFor =
         system:
         let
-          variants = name: wsl2: {
-            ${name} = {
-              inherit system wsl2;
-              headless = false;
+          variant =
+            { wsl2, headless }:
+            let
+              name = system + lib.optionalString wsl2 "-wsl2" + lib.optionalString headless "-headless";
+            in
+            lib.nameValuePair name {
+              inherit
+                name
+                system
+                wsl2
+                headless
+                ;
+              windowsIntegration = wsl2 && !headless;
             };
-            "${name}-headless" = {
-              inherit system wsl2;
-              headless = true;
-            };
-          };
         in
-        variants system false // lib.optionalAttrs (lib.elem system linux) (variants "${system}-wsl2" true);
-      mkHome =
-        profile:
-        {
-          system,
-          wsl2,
-          headless,
-        }:
-        let
-          pkgs = packagesFor.${system};
-          homeRoot = if pkgs.stdenv.hostPlatform.isDarwin then "/Users" else "/home";
-          windowsIntegration = wsl2 && !headless;
-          account = rec {
-            username = fromEnv "USER" "user";
-            homeDirectory = fromEnv "HOME" "${homeRoot}/${username}";
-            checkout = fromEnv "HM_CHECKOUT" "${homeDirectory}/.config/home-manager";
-          };
-        in
+        builtins.listToAttrs (
+          lib.mapCartesianProduct variant {
+            wsl2 = [ false ] ++ lib.optional (lib.elem system linux) true;
+            headless = [
+              false
+              true
+            ];
+          }
+        );
+      homes = lib.mapAttrs (
+        _: profile:
         home-manager.lib.homeManagerConfiguration {
-          inherit pkgs;
-          extraSpecialArgs = {
-            inherit
-              account
-              profile
-              wsl2
-              headless
-              windowsIntegration
-              ;
-            packages = import ./nix/packages.nix { inherit pkgs windowsIntegration headless; };
-          };
-          modules = [ ./nix/home.nix ] ++ lib.optional wsl2 ./nix/modules/wsl2.nix;
-        };
-      homes = lib.mapAttrs mkHome (lib.mergeAttrsList (map profilesFor systems));
+          pkgs = packagesFor.${profile.system};
+          extraSpecialArgs = { inherit profile; };
+          modules = [ ./nix/home.nix ] ++ lib.optional profile.wsl2 ./nix/modules/wsl2.nix;
+        }
+      ) (lib.mergeAttrsList (map profilesFor systems));
       portablePkgs = packagesFor.x86_64-linux;
+      portableTools = import ./nix/tools.nix { pkgs = portablePkgs; };
       sharedTools = portablePkgs.buildEnv {
         name = "shared-tools";
-        paths = import ./nix/tools.nix { pkgs = portablePkgs; };
+        paths = lib.attrValues portableTools;
         pathsToLink = [ "/bin" ];
       };
+      portable =
+        portablePkgs.runCommand "portable"
+          {
+            nativeBuildInputs = [ portablePkgs.patchelf ];
+            bundle = sharedTools;
+            tools = lib.attrNames portableTools;
+          }
+          ''
+            bash ${./nix/portable.sh}
+            cp ${./nix/files/ripgreprc} "$out/ripgreprc"
+            cp ${./nix/files/tmux.conf} "$out/tmux.conf"
+          '';
       apps = forEachSystem (
         system:
         import ./nix/apps.nix {
@@ -112,18 +106,7 @@
           home-manager = home-manager.packages.${system}.default;
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
-          tools = sharedTools;
-          portable =
-            portablePkgs.runCommand "portable"
-              {
-                nativeBuildInputs = [ portablePkgs.patchelf ];
-                bundle = sharedTools;
-              }
-              ''
-                bash ${./nix/portable.sh}
-                cp ${./nix/files/ripgreprc} "$out/ripgreprc"
-                cp ${./nix/files/tmux.conf} "$out/tmux.conf"
-              '';
+          inherit portable;
         }
       );
       formatter = lib.mapAttrs (_: pkgs: import ./nix/formatter.nix { inherit pkgs; }) packagesFor;
@@ -136,7 +119,8 @@
         import ./nix/checks.nix {
           pkgs = packagesFor.${system};
           inherit (home) activationPackage;
-          inherit (home.config.home) homeDirectory;
+          inherit (home.config.home) homeDirectory username;
+          formatter = self.formatter.${system};
           nativeHome = homes.${system}.activationPackage;
           apps = apps.${system};
           headlessHomes = lib.mapAttrs (name: _: homes.${name}.activationPackage) (
@@ -144,13 +128,9 @@
           );
           src = self;
         }
-        // lib.optionalAttrs (lib.elem system linux) {
-          native = homes.${system}.activationPackage;
-        }
         // lib.optionalAttrs (system == "x86_64-linux") {
           portable = portablePkgs.runCommand "check-portable" { } ''
-            bin=${sharedTools}/bin
-            bash ${./nix/tests/portable-tools.sh} "$bin"
+            bash ${./nix/tests/portable-tools.sh} ${portable}/bin ${lib.escapeShellArgs (lib.attrNames portableTools)}
             touch "$out"
           '';
         }

@@ -3,20 +3,18 @@ set -euo pipefail
 
 usage() {
   cat <<'HELP'
-Usage: ./install.sh [--desktop | --headless] [--target PROFILE] [--dry-run]
-       ./install.sh --portable [--dry-run]
+Usage: ./install.sh [--headless | --portable] [--dry-run]
 
   Install Nix if missing, prepare the checkout and activate the first generation.
-  --desktop    Use 1Password desktop integration (default).
+  The default profile uses 1Password desktop integration.
   --headless   Use standard SSH without 1Password desktop integration. Keep the op CLI.
   --portable   Link tools in ~/.local/bin on x86_64 Linux without activating a home.
                Set HM_PORTABLE_ROOT to choose a private store location.
-  --target     Select aarch64-darwin or either x86_64 or aarch64 with -linux
-               or -linux-wsl2. Triplets such as aarch64-apple-darwin also work.
   --dry-run    Preview activation. Nix and checkout setup still run.
                With --portable, print the plan without installing anything.
 
-  Manage a home with nix run .#switch, .#update or .#upgrade.
+  The installer detects the profile. Manage a home with nix run .#switch,
+  .#update or .#upgrade.
   Rerun --portable to update the portable tools.
 HELP
 }
@@ -28,26 +26,15 @@ fail() {
 
 # Build only the portable package. Never source the caller's flake or activate a home.
 installPortable() (
-  local root=${HM_PORTABLE_ROOT:-${HM_CLOUD_ROOT:-}}
+  local root=${HM_PORTABLE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/home-manager/portable}
   local flake=github:scalar0/home-manager/${HM_BRANCH:-master}
   local archiveHash=b409c55904c909ac3aeda3fb1253319f86a89ddd1ba31a5dec33d4a06414c72a
   local nixHash=6aaf87aa8f1e0af28d69a857f33683f9000cb844b510feaf501b41ebd3d56e03
-  local tool tmp var package link resolver previous
+  local tool tmp var package link resolver
   local bin=$HOME/.local/bin
   local -a network=()
 
   [[ $system == x86_64-linux ]] || fail "--portable requires x86_64 Linux."
-  # Reuse an existing installation even when its original setup directory differs.
-  if [[ -z $root && -L $bin/nix && -L $bin/fd ]]; then
-    link=$(readlink "$bin/nix")
-    previous=${link%/current/bin/nix}
-    if [[ $link == /*/current/bin/nix && -O $previous && -L $previous/current &&
-      $(readlink "$previous/current") == "$previous/store/nix/store/"* &&
-      $(readlink "$bin/fd") == "$previous/current/bin/fd" ]]; then
-      root=$previous
-    fi
-  fi
-  root=${root:-${XDG_DATA_HOME:-$HOME/.local/share}/home-manager/portable}
   [[ $root == /* && $root != *:* && $root != *';'* ]] ||
     fail "HM_PORTABLE_ROOT must be absolute and contain no library path separators."
   if [[ -n $preview ]]; then
@@ -79,10 +66,10 @@ installPortable() (
   for var in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy; do
     if [[ -n ${!var:-} ]]; then network+=(--setenv "$var" "${!var}"); fi
   done
-  # On systemd-resolved hosts the symlink in /etc needs its target in /run.
+  # The symlink in /etc needs its target, in /run with systemd-resolved or in /mnt/wsl on WSL2.
   if [[ -L /etc/resolv.conf && -f /etc/resolv.conf ]]; then
     resolver=$(readlink -f /etc/resolv.conf)
-    if [[ $resolver == /run/* ]]; then network+=(--ro-bind "$resolver" "$resolver"); fi
+    if [[ $resolver == /run/* || $resolver == /mnt/wsl/* ]]; then network+=(--ro-bind "$resolver" "$resolver"); fi
   fi
   bwrap --die-with-parent --unshare-pid --clearenv "${network[@]}" \
     --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/bin /bin \
@@ -120,21 +107,9 @@ installPortable() (
     link="$HOME/.$tool"
     if [[ ! -e $link && ! -L $link ]]; then ln -sT "$root/current/$tool" "$link"; fi
   done
-
-  # Keep the original launcher interface for shells without ~/.local/bin.
-  cat >"$tmp/run" <<'RUN'
-#!/usr/bin/env bash
-set -euo pipefail
-root=$(cd -P -- "$(dirname -- "$0")" && pwd)
-export PATH="$root/current/bin:$PATH"
-if (($# == 0)); then set -- bash --noprofile --norc; fi
-exec "$@"
-RUN
-  chmod 755 "$tmp/run"
-  mv -T "$tmp/run" "$root/run"
   printf 'Installed portable tools in %s.\n' "$bin"
   if [[ :$PATH: != *":$bin:"* ]]; then
-    printf 'Add %s to PATH or use %s/run COMMAND [ARGS...].\n' "$bin" "$root"
+    printf 'Add %s to PATH.\n' "$bin"
   fi
 )
 
@@ -172,56 +147,37 @@ ensureGit() {
   export PATH="$gitPackage/bin:$PATH"
 }
 
-# A piped script must ignore the caller's working directory.
-script=${BASH_SOURCE[0]-}
 prepareCheckout() {
-  local checkout branch directory
-  checkout=$HOME/.config/home-manager
-  if [[ -n $script ]]; then
-    directory=$(dirname -- "$script")
-    if [[ -f $directory/flake.nix && -f $directory/nix/home.nix ]]; then
-      checkout=$directory
-    fi
-  fi
+  local checkout=$HOME/.config/home-manager branch=${HM_BRANCH:-master}
   if [[ ! -e $checkout && ! -L $checkout ]]; then
-    branch=${HM_BRANCH:-master}
     ensureGit "github:scalar0/home-manager/$branch"
     mkdir -p "$HOME/.config"
     git clone --branch "$branch" https://github.com/scalar0/home-manager.git "$checkout"
   fi
-  [[ -f $checkout/flake.nix && -f $checkout/nix/home.nix && -f $checkout/install.sh ]] ||
-    fail "Expected a current scalar0/home-manager checkout at $checkout. Check its contents before continuing."
-  cd -P -- "$checkout"
+  [[ -f $checkout/flake.nix && -f $checkout/nix/home.nix ]] ||
+    fail "Expected a scalar0/home-manager checkout at $checkout. Check its contents before continuing."
+  cd -- "$checkout"
   ensureGit .
 }
 
 main() {
-  local target='' mode='' preview='' host system nixSystem
-  while (($#)); do
-    case $1 in
+  local mode='' preview='' argument host system profile nixSystem
+  for argument in "$@"; do
+    case $argument in
     --help | -h)
       usage
       exit 0
       ;;
-    --target)
-      [[ -n ${2-} && $2 != -* ]] || fail "Missing profile after --target."
-      target=$2
-      shift 2
+    --headless | --portable)
+      [[ -z $mode || $mode == "$argument" ]] || fail "Choose --headless or --portable."
+      mode=$argument
       ;;
-    --desktop | --headless | --portable)
-      [[ -z $mode || $mode == "$1" ]] || fail "Choose one of --desktop, --headless or --portable."
-      mode=$1
-      shift
-      ;;
-    --dry-run | -n)
-      preview=--dry-run
-      shift
-      ;;
-    *) fail "Unknown argument '$1'. See --help." ;;
+    --dry-run | -n) preview=--dry-run ;;
+    *) fail "Unknown argument '$argument'. See --help." ;;
     esac
   done
 
-  # Reject invalid targets before cloning or starting the privileged installer.
+  # Reject unsupported hosts before cloning or starting the privileged installer.
   host="$(uname -s)-$(uname -m)"
   case $host in
   Linux-x86_64) system=x86_64-linux ;;
@@ -231,7 +187,6 @@ main() {
   esac
 
   if [[ $mode == --portable ]]; then
-    [[ -z $target ]] || fail "--portable cannot be combined with --target."
     installPortable
     return
   fi
@@ -239,24 +194,16 @@ main() {
     fail "Already installed. Run nix run .#switch from the checkout."
   fi
 
-  if [[ -z $target ]]; then
-    target=$system
-    if [[ $system == *-linux ]]; then
-      case $(uname -r) in
-      *[Ww][Ss][Ll]2* | *microsoft-standard*) target=$system-wsl2 ;;
-      *[Mm]icrosoft*) fail "WSL1 is unsupported. Use WSL2 or select a profile explicitly." ;;
-      esac
-    fi
-  else
-    target=${target/-apple-darwin/-darwin}
-    target=${target/-unknown-linux-gnu/-linux}
-    target=${target/-unknown-linux/-linux}
-    case $target in
-    "$system") ;;
-    "$system"-wsl2) [[ $system == *-linux ]] || fail "WSL2 requires Linux." ;;
-    *) fail "Profile '$target' is incompatible with '$system'." ;;
+  profile=$system
+  if [[ $system == *-linux ]]; then
+    case $(uname -r) in
+    *[Ww][Ss][Ll]2* | *microsoft-standard*) profile+=-wsl2 ;;
+    *[Mm]icrosoft*) fail "WSL1 is unsupported. Use WSL2." ;;
+    # A custom WSL2 kernel can have any name, but WSL still creates this directory.
+    *) if test -d /run/WSL; then profile+=-wsl2; fi ;;
     esac
   fi
+  if [[ $mode == --headless ]]; then profile+=-headless; fi
 
   # Reuse an installation even if the current shell predates its profile scripts.
   export PATH="$PATH:$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin"
@@ -270,10 +217,7 @@ main() {
     fail "The installed Nix system does not match $system."
 
   prepareCheckout
-  if [[ $mode == --headless ]]; then target+=-headless; fi
-  set -- --profile "$target"
-  if [[ -n $preview ]]; then set -- "$@" "$preview"; fi
-  exec nix run .#switch -- "$@"
+  exec nix run .#switch -- --profile "$profile" ${preview:+"$preview"}
 }
 
 # Read the entire function before running commands from a curl pipe.

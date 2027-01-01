@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Run at build time with /nix mounted. Only the generated entry points run on the host.
 set -euo pipefail
-: "${bundle:?}" "${out:?}"
+: "${bundle:?}" "${tools:?}" "${out:?}"
 mkdir -p "$out/bin" "$out/libexec"
 
 # Ask the pinned loader for each program's transitive dependencies, including
@@ -14,7 +14,7 @@ libraryDirs() {
     xargs realpath -e | xargs dirname | sort -u
 }
 
-for tool in mergiraf rg fd ast-grep hyperfine xan jq rtk uv bazel aspect dot tmux htop zstd; do
+for tool in $tools; do
   exe=$(realpath -e "$bundle/bin/$tool")
   plugins=()
   # Nixpkgs wraps these two executables with absolute exec paths. Use the

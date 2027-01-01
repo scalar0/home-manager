@@ -16,7 +16,7 @@ Review [install.sh](install.sh), then run one of these commands as your regular 
 ### Desktop with 1Password
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --desktop
+curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash
 ```
 
 ### Headless
@@ -27,8 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install
 
 ### Setup steps
 
-If you already have the checkout, run `./install.sh --desktop` or `./install.sh --headless` from its root.
-Running `./install.sh` alone still selects desktop. These flags select the Home Manager profile and leave network tags unchanged.
+If you already have the checkout at `~/.config/home-manager`, run `./install.sh` or `./install.sh --headless` from its root.
+The `--headless` flag changes only the Home Manager profile and leaves network tags unchanged.
 Start with curl and the standard system tools, including Bash and tar.
 You do not need Git, Nix or a checkout.
 Use systemd on Linux.
@@ -70,28 +70,27 @@ It does not need a Windows home directory, Windows OpenSSH or 1Password for Wind
 
 ## Select a profile
 
-The script detects the OS, CPU and WSL2 kernel.
-Use `--target` to select a profile explicitly, for example `./install.sh --target aarch64-apple-darwin`.
-The profile must match the host architecture and operating system.
+The installer detects the OS, CPU and WSL2, and it selects the matching profile.
+To use another profile after the install, see [Manage the environment](#manage-the-environment).
 WSL2 uses the Linux Nix system with extra modules.
 
-| Host          | Home Manager profile | Accepted triplet alias       |
-| ------------- | -------------------- | ---------------------------- |
-| Linux x86_64  | `x86_64-linux`       | `x86_64-unknown-linux`       |
-| Linux ARM64   | `aarch64-linux`      | `aarch64-unknown-linux`      |
-| Apple Silicon | `aarch64-darwin`     | `aarch64-apple-darwin`       |
-| WSL2 x86_64   | `x86_64-linux-wsl2`  | `x86_64-unknown-linux-wsl2`  |
-| WSL2 ARM64    | `aarch64-linux-wsl2` | `aarch64-unknown-linux-wsl2` |
+| Host          | Home Manager profile |
+| ------------- | -------------------- |
+| Linux x86_64  | `x86_64-linux`       |
+| Linux ARM64   | `aarch64-linux`      |
+| Apple Silicon | `aarch64-darwin`     |
+| WSL2 x86_64   | `x86_64-linux-wsl2`  |
+| WSL2 ARM64    | `aarch64-linux-wsl2` |
 
-The desktop profiles use the names above, including when you pass `--desktop`.
+The desktop profiles use the names above.
 Each profile also has a `-headless` variant, such as `x86_64-linux-wsl2-headless`.
 The installer adds this suffix when you pass `--headless`.
-For a custom WSL2 kernel without a WSL2 marker, select the WSL2 profile explicitly.
 Intel Macs and WSL1 are unsupported.
 
 ## Manage the environment
 
-Run these commands from the checkout, normally `~/.config/home-manager`.
+Run these commands from the checkout at `~/.config/home-manager`.
+The Nix apps stop in any other directory, because the agent settings link to that checkout.
 The Nix apps read the saved profile and work independently of the installer.
 Nix reads files tracked by Git, so run `git add` on new files before a switch.
 
@@ -104,15 +103,14 @@ Nix reads files tracked by Git, so run `git add` on new files before a switch.
 | `nix flake update`                         | Refresh only the flake inputs.                           |
 | `nix run .#upgrade`                        | Refresh both locks and apply the saved profile.          |
 | `nix run .#upgrade -- --agents`            | Refresh only the agent pins and apply the saved profile. |
+| `nix run .#home-manager -- generations`    | List the generations for a rollback.                     |
 | `nix fmt`                                  | Format the source files.                                 |
 | `nix flake check`                          | Build and test the profiles for the local Nix system.    |
 | `nix flake check --all-systems --no-build` | Evaluate all profiles.                                   |
 
-To change profiles or migrate an existing installation without a saved profile, pass a full profile name to the switch app.
+To change profiles, pass a full profile name to the switch app.
 For example, on x86_64 Linux run `nix run .#switch -- --profile x86_64-linux-headless`.
 The next switch and upgrade reuse that choice.
-If `~/.config/git` links into Windows, move the link aside before selecting a profile with local Git settings.
-This prevents a switch from writing through the link.
 
 ## Temporary files on WSL2
 
@@ -123,10 +121,12 @@ Native Linux and macOS keep their usual temporary directories.
 
 ## Git config
 
-On native and headless hosts, Home Manager installs the [shared config](nix/files/git/config) and [commit template](nix/files/git/.gitcommit) in `~/.config/git`.
+Home Manager installs the [portable settings](nix/files/git/config), [profile settings](nix/modules/git.nix) and [commit template](nix/files/git/.gitcommit) in `~/.config/git` on every host.
 Git reads your existing `~/.gitconfig` last.
+Git uses Mergiraf for syntax-aware merges on every host.
 The desktop config enables SSH commit signing and uses `code --wait` as the editor.
-Set your identity and any signing key in the private `~/.config/git/identities.gitconfig` file.
+Set your identity and any signing key in `~/.config/git/identities.gitconfig` on native and headless hosts.
+Desktop WSL2 reads the private Windows identity file described below.
 Override the editor in `~/.gitconfig` if needed.
 
 ### 1Password authentication and signing on desktop hosts
@@ -150,20 +150,22 @@ Check the effective settings with `git config --show-origin --get core.sshComman
 
 ### Windows and desktop WSL2
 
-Windows and WSL share one Git config.
-Home Manager links `~/.config/git` to `/mnt/c/Users/me/.config/git`.
-Each system adds its own overrides file, which Git reads last.
+WSL2 owns its Linux Git configuration.
+Desktop WSL2 includes `identities.gitconfig` from the Windows `~/.config/git` directory to reuse your Windows identity and signing key.
+The path uses your Linux account name.
+If your Windows account has another name, adjust `windowsGit` in the [Git module](nix/modules/git.nix).
+Use relative paths such as `gh.scalar0.gitconfig` for sibling files included by the Windows identity file.
+Git resolves `~` against the Linux home when running under WSL2.
+Keep all identity files private.
 
-| File in [nix/files/git](nix/files/git) | Live file                                                                  | Installed by this repository          |
-| -------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------- |
-| `config`                               | Windows `~/.config/git/config`, which WSL reads through the directory link | No. Copy changes to Windows yourself. |
-| `.gitcommit`                           | Windows `~/.config/git/.gitcommit`                                         | No. Copy changes to Windows yourself. |
-| `windows.gitconfig`                    | Windows `~/.gitconfig`                                                     | No. Copy changes to Windows yourself. |
-| `wsl.gitconfig`                        | WSL `~/.gitconfig`                                                         | Yes, Home Manager links it.           |
+Windows Git remains independent.
+To update it manually, copy the following three files together from [nix/files/git](nix/files/git).
 
-The repository does not store `identities.gitconfig` or `gh.scalar0.gitconfig`.
-They name private accounts and hold the emails and signing keys.
-On desktop WSL2, they stay in the Windows `~/.config/git` directory.
+| Source              | Windows destination        |
+| ------------------- | -------------------------- |
+| `config`            | `~/.config/git/config`     |
+| `.gitcommit`        | `~/.config/git/.gitcommit` |
+| `windows.gitconfig` | `~/.gitconfig`             |
 
 ### Project Git hooks
 
@@ -187,13 +189,8 @@ Nix verifies each download and installs both CLIs in the Home Manager generation
 Switching to an earlier generation restores its CLI versions.
 Credentials, plugins and writable settings remain in your home directory.
 
-Use `nix run .#upgrade -- --agents` in place of the old `switch --upgrade` shortcut.
-To review changes first, run `nix run .#update -- --agents` and inspect `git diff -- nix/agents.lock.json` before switching.
+To review new agent releases before switching, run `nix run .#update -- --agents` and inspect `git diff -- nix/agents.lock.json`.
 Commit the reviewed lock changes to share the same versions across machines.
-
-After migrating from standalone installs, open a fresh Bash session and run `type -a codex claude`.
-The commands in `~/.nix-profile/bin` should appear first.
-Home Manager leaves older copies in `~/.local/bin` untouched.
 
 Use `fd` to find files, `rg` for text, `ast-grep` for syntax-aware searches and `hyperfine` to benchmark commands.
 The [ripgrep defaults](nix/files/ripgreprc) include hidden files, use smart case and skip `.git`, `node_modules` and `.venv`.
@@ -206,8 +203,8 @@ For a one-off command, use `nix shell nixpkgs#<package>`.
 ## Portable tools
 
 Use the same setup command on Codex Cloud and Claude Cloud when the host meets the requirements below.
-The `--portable` flag installs Nix and 15 shared CLI tools without cloning the repository or activating a Home Manager profile.
-Use it on its own or with `--dry-run`. The `--desktop`, `--headless` and `--target` options select Home Manager profiles.
+The `--portable` flag installs Nix and the [shared CLI tools](nix/tools.nix) without cloning the repository or activating a Home Manager profile.
+Use it on its own or with `--dry-run`.
 
 ```bash
 set -eo pipefail
@@ -224,19 +221,15 @@ The installer verifies the pinned Nix Portable download and builds the [shared t
 Bubblewrap gives the build an empty home and no access to the checkout.
 The nested Nix sandbox is disabled for this build process. Use a trusted revision.
 
-Fresh installs use `~/.local/share/home-manager/portable` or `$XDG_DATA_HOME/home-manager/portable` when set.
+The installer uses `~/.local/share/home-manager/portable` or `$XDG_DATA_HOME/home-manager/portable` when set.
 If the runtime makes your home read-only after setup, export `HM_PORTABLE_ROOT` with an absolute path in persistent, writable storage before installation.
 For example, on a host with a private `/workspace`, use `export HM_PORTABLE_ROOT=/workspace/.setup/portable`.
+Set the same value each time that you rerun the installer.
 The setup step needs write access to `~/.local/bin`.
-
-**Upgrading an existing installation.** Replace `--target codex-cloud` with `--portable` in your setup script.
-The installer reuses the previous store when the managed `nix` and `fd` links still point to it.
-If the links are missing, set `HM_PORTABLE_ROOT` to the previous install directory. The old `HM_CLOUD_ROOT` variable also works when `HM_PORTABLE_ROOT` is unset.
 
 ### Use the tools
 
 The installer links the commands into `~/.local/bin`. If your environment omits that directory from `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to the runtime environment.
-You can also use the `run` launcher in the installation directory, for example `~/.local/share/home-manager/portable/run fd --version` with the default location.
 
 ```bash
 fd --version
@@ -247,7 +240,7 @@ nix config show store
 nix eval --offline --expr '6 * 7'
 ```
 
-The 15 shared tools use their own loader and libraries from the private store. They need no mount namespace or Nix process at runtime.
+The shared tools use their own loader and libraries from the private store. They need no mount namespace or Nix process at runtime.
 Keep the store with the environment snapshot. Bazelisk and Aspect can still need network access to download project tools.
 
 The `nix` wrapper runs the verified CLI with `nix-command` and `flakes` enabled.
@@ -264,7 +257,7 @@ This target skips Home Manager activation and leaves the shell startup files, Gi
 From this checkout, run `bash nix/tests/install-portable.sh COMMIT_SHA` with a full commit SHA available on GitHub.
 This network test uses an empty home, cache and store. It checks installation, reinstallation and conflicts.
 After installing on the VM, run `bash nix/tests/portable.sh` from a fresh agent command with the normal sandbox and inherited `PATH`.
-This checks all 16 commands, including offline flake evaluation, a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.
+This checks every installed command, including offline flake evaluation, a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.
 
 ## SSH server on Ubuntu WSL2
 
@@ -307,13 +300,12 @@ Local edits and CLI migrations appear in the Git diff.
 On headless hosts, Home Manager generates a read-only Codex config with the 1Password plugin disabled.
 Edit the checkout template and run `nix run .#switch` to update it.
 Claude settings keep their writable link.
+Switching back to a desktop profile restores the writable Codex link.
 
 If a regular file replaces a settings link, the next switch moves it to a `.pre-hm` backup with a timestamp.
 Copy the edits that you want to keep into the checkout file.
 
 If `~/.codex/rules` is missing, [activation](nix/modules/agents.nix) clones the Codex rules repository there.
-The default Codex permission profile denies sandboxed reads of the local and mounted Windows AWS and Azure directories.
-If the Windows profile path differs, update the two Windows deny rules in [the Codex config](nix/files/codex/config.toml).
 The Codex shell environment policy excludes inherited `AWS_*` and `AZURE_*` variables.
 Login credentials stay in `~/.claude` and `~/.codex` and never enter the repository.
 

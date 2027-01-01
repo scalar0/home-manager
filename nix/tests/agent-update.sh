@@ -3,9 +3,10 @@ set -euo pipefail
 
 update=$1
 pins=$2
-cd "$(mktemp -d)"
-mkdir nix
-touch flake.nix nix/home.nix
+HOME=$(mktemp -d)
+export HOME
+mkdir -p "$HOME/.config/home-manager/nix"
+cd "$HOME/.config/home-manager"
 echo old >flake.lock
 
 # Only the network boundaries are simulated. Exercise the built update app.

@@ -6,9 +6,11 @@ set -euo pipefail
 checkout=$(cd "$1" && pwd -P)
 work=$(mktemp -d)
 export HOME="$work/home"
-unset HM_BRANCH HM_PORTABLE_ROOT HM_CLOUD_ROOT XDG_DATA_HOME
+unset HM_BRANCH HM_PORTABLE_ROOT XDG_DATA_HOME
 cd "$work"
-export PATH="$work:$PATH" LOG="$work/log" EXPECTED_CHECKOUT="$checkout"
+export PATH="$work:$PATH" LOG="$work/log" EXPECTED_CHECKOUT="$HOME/.config/home-manager"
+mkdir -p "$EXPECTED_CHECKOUT/nix"
+touch "$EXPECTED_CHECKOUT/flake.nix" "$EXPECTED_CHECKOUT/nix/home.nix"
 export NIX_CONFIG='warn-dirty = false'
 printf '#!%s\n' "$(command -v bash)" >./uname
 cat >>./uname <<'STUB'
@@ -47,9 +49,12 @@ set -eu
 [[ $* == "clone --branch ${HM_BRANCH:-master} https://github.com/scalar0/home-manager.git $EXPECTED_CHECKOUT" ]]
 echo clone >>"$LOG"
 mkdir -p "$5/nix"
-touch "$5/flake.nix" "$5/nix/home.nix" "$5/install.sh"
+touch "$5/flake.nix" "$5/nix/home.nix"
 STUB
 chmod +x git
+# The installer uses test only for this directory, which the build sandbox lacks and WSL has.
+test() { [[ $* == '-d /run/WSL' && -n ${WSL_DIRECTORY-} ]]; }
+export -f test
 
 expect() {
   local expected=$1
@@ -77,42 +82,30 @@ reject
 SYSTEM=aarch64-darwin
 reject --portable --dry-run
 expect "$switch$SYSTEM"
-expect "$switch$SYSTEM" --desktop --target aarch64-apple-darwin
-expect "$switch$SYSTEM-headless" --target aarch64-apple-darwin --headless
-reject --target aarch64-darwin-wsl2
+expect "$switch$SYSTEM-headless" --headless
 
 for arch in aarch64 x86_64; do
   SYSTEM=$arch-linux
   if [[ $arch == aarch64 ]]; then reject --portable --dry-run; fi
   KERNEL=6.14.0-generic
   expect "$switch$SYSTEM"
-  expect "$switch$SYSTEM" --target "$arch-unknown-linux" --desktop
-  expect "$switch$SYSTEM-headless" --headless --target "$arch-unknown-linux"
-  expect "$switch$SYSTEM-wsl2" --target "$arch-unknown-linux-wsl2"
+  expect "$switch$SYSTEM-headless" --headless
+  WSL_DIRECTORY=yes expect "$switch$SYSTEM-wsl2"
+  WSL_DIRECTORY=yes expect "$switch$SYSTEM-wsl2-headless" --headless
   KERNEL=6.6.87.2-microsoft-standard-WSL2
   expect "$switch$SYSTEM-wsl2"
-  expect "$switch$SYSTEM-wsl2 --dry-run" --desktop --dry-run
   expect "$switch$SYSTEM-wsl2-headless" --headless
-  expect "$switch$SYSTEM" --target "$SYSTEM"
 done
 
 KERNEL=5.4.72-microsoft-standard
 expect "$switch$SYSTEM-wsl2 --dry-run" --dry-run
-reject --desktop --headless
-reject --headless --desktop
-reject --target codex-cloud --dry-run
-reject --target --portable
-reject --portable --target "$SYSTEM" --dry-run
-reject --target "$SYSTEM" --portable --dry-run
-reject --desktop --portable --dry-run
+reject --headless --portable --dry-run
 reject --portable --headless --dry-run
-reject switch
-reject update
-reject upgrade
-reject --upgrade
-reject --target
+reject unknown
+reject --unknown
 KERNEL=4.4.0-Microsoft
 reject
+WSL_DIRECTORY=yes reject
 SYSTEM=riscv64-linux
 reject
 
@@ -121,13 +114,13 @@ SYSTEM=x86_64-linux
 KERNEL=6.14.0
 script=$work/download.sh
 cp "$checkout/install.sh" "$script"
-export EXPECTED_CHECKOUT="$HOME/.config/home-manager"
+rm -r "$EXPECTED_CHECKOUT"
 expect "clone
 $switch$SYSTEM"
 expect "$switch$SYSTEM"
-mv "$EXPECTED_CHECKOUT/install.sh" "$work/saved"
+mv "$EXPECTED_CHECKOUT/flake.nix" "$work/saved"
 reject
-mv "$work/saved" "$EXPECTED_CHECKOUT/install.sh"
+mv "$work/saved" "$EXPECTED_CHECKOUT/flake.nix"
 echo "$SYSTEM-headless" >"$HOME/.config/home-manager-profile"
 reject
 
@@ -139,16 +132,8 @@ plan=$(bash "$script" --portable --dry-run)
 [[ $plan == *"$HOME/.local/share/home-manager/portable"* && ! -e $HOME/.local ]]
 plan=$(XDG_DATA_HOME="$work/data" bash "$script" -n --portable)
 [[ $plan == *"$work/data/home-manager/portable"* && ! -e $work/data ]]
-plan=$(HM_CLOUD_ROOT="$work/previous" bash "$script" --portable -n)
-[[ $plan == *"$work/previous"* && ! -e $work/previous ]]
-# Ignore an unrelated installation with a similarly named current link.
-mkdir -p "$HOME/.local/bin" "$work/other"
-ln -s "$work/other/tools" "$work/other/current"
-for tool in fd nix; do ln -s "$work/other/current/bin/$tool" "$HOME/.local/bin/$tool"; done
-plan=$(bash "$script" --portable -n)
-[[ $plan == *"$HOME/.local/share/home-manager/portable"* ]]
 export HM_PORTABLE_ROOT="$work/portable"
-plan=$(HM_BRANCH=feature/tools HM_CLOUD_ROOT="$work/previous" bash -s -- --portable --dry-run <"$script")
+plan=$(HM_BRANCH=feature/tools bash -s -- --portable --dry-run <"$script")
 [[ $plan == *github:scalar0/home-manager/feature/tools#portable* && $plan == *"$HM_PORTABLE_ROOT"* ]]
 [[ ! -e $HM_PORTABLE_ROOT && ! -s $LOG ]]
 
@@ -166,7 +151,7 @@ for tool in bwrap unzip; do
 done
 chmod +x portable-stubs/*
 PATH="$work/portable-stubs:$PATH" reject --portable
-[[ -f $HOME/downloaded && ! -e $HM_PORTABLE_ROOT/nix && ! -e $HM_PORTABLE_ROOT/run ]]
+[[ -f $HOME/downloaded && ! -e $HM_PORTABLE_ROOT/nix && ! -e $HM_PORTABLE_ROOT/current ]]
 unset HM_PORTABLE_ROOT
 
 # Pipe the script from an unrelated flake with no Git, Nix or xz on PATH.
@@ -194,7 +179,7 @@ STUB
   mv ./nix "$HOME/pending"
   mkdir nix
   mv git "$HOME/git/bin/git"
-  touch flake.nix nix/home.nix install.sh
+  touch flake.nix nix/home.nix
   export MOVE
   MOVE=$(command -v mv)
   : >"$LOG"

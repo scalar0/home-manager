@@ -32,26 +32,21 @@ jobs:
                   path: base
                   persist-credentials: false
 
-            - name: Select checks for the proposed merge
+            # The flake check covers the format of every tracked file, so only the scan is optional.
+            - name: Select the scan for the proposed merge
               id: changes
               run: |
-                  files=$(git -C candidate diff --no-renames --name-only HEAD^1 HEAD -- \
-                      flake.nix flake.lock install.sh .prettierrc.toml .taplo.toml statix.toml nix/ .github/scripts/ .github/workflows/supply-chain.yml)
+                  files=$(git -C candidate diff --no-renames --name-only HEAD^1 HEAD -- flake.nix flake.lock nix/)
                   if [[ -n $files ]]; then
-                      echo "flake=true" >> "$GITHUB_OUTPUT"
-                  fi
-                  if grep -Eq '^(flake\.(nix|lock)$|nix/)' <<< "$files"; then
                       echo "scan=true" >> "$GITHUB_OUTPUT"
                   fi
 
             - name: Install Nix
-              if: steps.changes.outputs.flake == 'true'
               uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32
               with:
                   github_access_token: ${{ github.token }}
 
             - name: Check the proposed flake
-              if: steps.changes.outputs.flake == 'true'
               run: |
                   nix flake check --no-update-lock-file --no-build --all-systems ./candidate
                   nix flake check --no-update-lock-file ./candidate

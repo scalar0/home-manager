@@ -118,8 +118,8 @@ approvals_reviewer = "auto_review"
 # targets outside CODEX_HOME or targets that change between commands.
 # allow_symlinked_codex_home = false
 
-# Use the workspace profile with cloud credential deny rules.
-default_permissions = "workspace-no-cloud"
+# Use the built-in workspace profile. Built-in profile names start with a colon.
+default_permissions = ":workspace"
 
 ################################################################################
 # Authentication & Login
@@ -271,18 +271,7 @@ default_subagent_reasoning_effort = "high"
 # Sandbox permission profile
 ################################################################################
 
-[permissions.workspace-no-cloud]
-extends = ":workspace"
-
-[permissions.workspace-no-cloud.filesystem]
-"~/.aws" = "deny"
-"~/.azure" = "deny"
-# These paths use the Windows profile location in WSL.
-"/mnt/c/Users/me/.aws" = "deny"
-"/mnt/c/Users/me/.azure" = "deny"
-
-[permissions.workspace-no-cloud.network]
-enabled = true
+[permissions]
 
 ################################################################################
 # Shell Environment Policy for spawned processes (table)
@@ -854,27 +843,27 @@ enabled = true
 enabled = true
 
 [marketplaces.codex-observability-plugin]
-source = "git@github.com:langfuse/codex-observability-plugin.git"
+source = "https://github.com/langfuse/codex-observability-plugin.git"
 source_type = "git"
 
 [marketplaces.mattpocock]
-source = "git@github.com:mattpocock/skills.git"
+source = "https://github.com/mattpocock/skills.git"
 source_type = "git"
 
 [marketplaces.depot-skills]
-source = "git@github.com:depot/skills.git"
+source = "https://github.com/depot/skills.git"
 source_type = "git"
 
 [marketplaces.me]
-source = "git@github.com:scalar0/skills.git"
+source = "git@github.com:scalar0/plugins.git"
 source_type = "git"
 
 [marketplaces.google-plugins]
-source = "git@github.com:google/skills.git"
+source = "https://github.com/google/skills.git"
 source_type = "git"
 
 [marketplaces.1password]
-source = "git@github.com:1Password/1password-claude-plugin.git"
+source = "https://github.com/1Password/1password-claude-plugin.git"
 source_type = "git"
 
 # Optional per-app controls.

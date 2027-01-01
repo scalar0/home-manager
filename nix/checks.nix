@@ -6,6 +6,8 @@
   headlessHomes,
   apps,
   homeDirectory,
+  username,
+  formatter,
 }:
 {
   home = activationPackage;
@@ -74,6 +76,8 @@
       fi
       test "$(readGit core.sshCommand)" = "${pkgs.openssh}/bin/ssh -o 'IdentityAgent=\"$socket\"'"
       grep -Fq "$socket" ${nativeHome}/activate
+      test "$(readGit merge.mergiraf.name)" = mergiraf
+      grep -q 'merge=mergiraf' "$native/.config/git/attributes"
       cmp ${./files/git/.gitcommit} "$native/.config/git/.gitcommit"
       test ! -e "$native/.gitconfig"
       test ! -e "$native/.ssh/sshd_config"
@@ -81,23 +85,37 @@
     ''
     + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
       wsl=${activationPackage}/home-files
-      cmp ${./files/git/wsl.gitconfig} "$wsl/.gitconfig"
-      test "$(${pkgs.git}/bin/git config --file "$wsl/.gitconfig" gpg.ssh.program)" = op-ssh-sign-wsl.exe
+      readWslGit() { ${pkgs.git}/bin/git config --file "$wsl/.config/git/config" "$1"; }
+      test "$(readWslGit gpg.ssh.program)" = op-ssh-sign-wsl.exe
+      test "$(readWslGit include.path)" = /mnt/c/Users/${username}/.config/git/identities.gitconfig
+      test "$(readWslGit core.sshCommand)" = /mnt/c/Windows/System32/OpenSSH/ssh.exe
+      test "$(readWslGit commit.gpgsign)" = true
+      test "$(readWslGit merge.mergiraf.name)" = mergiraf
+      grep -q 'merge=mergiraf' "$wsl/.config/git/attributes"
       cmp ${./files/sshd_config} "$wsl/.ssh/sshd_config"
-      test ! -e "$wsl/.config/git/config"
+      # Only this rule creates the directory that TMPDIR names.
+      grep -Fxq 'd ${homeDirectory}/.local/state/wsl-rootfs/tmp 0700 - - 7d' "$wsl/.config/user-tmpfiles.d/home-manager.conf"
+      cmp ${./files/git/.gitcommit} "$wsl/.config/git/.gitcommit"
+      test ! -e "$wsl/.gitconfig"
       grep -q '/mnt/c/Windows/System32/OpenSSH/ssh.exe' ${activationPackage}/activate
     ''
     + ''
       touch "$out"
     ''
   );
+  # Compare with the source, so a failure shows the exact drift.
+  format = pkgs.runCommand "format" { } ''
+    cp -r ${src} tree
+    chmod -R u+w tree
+    (cd tree && ${pkgs.lib.getExe formatter} --no-cache)
+    diff -ru ${src} tree
+    touch "$out"
+  '';
   # Home Manager's part of the activation script has ShellCheck warnings, so only errors fail.
   lint =
     pkgs.runCommand "lint"
       {
         nativeBuildInputs = with pkgs; [
-          findutils
-          nixfmt
           statix
           deadnix
           shellcheck
@@ -107,9 +125,8 @@
       }
       ''
         cd ${src}
-        find . -name "*.nix" -exec nixfmt --check {} +
         statix check .
-        shellcheck install.sh nix/update.sh nix/tests/*.sh
+        shellcheck install.sh nix/*.sh nix/files/*.sh nix/tests/*.sh .github/scripts/*.sh
         deadnix --fail .
         shellcheck --shell bash --severity error ${activationPackage}/activate
         toml2json nix/files/codex/config.toml >/dev/null
@@ -142,13 +159,17 @@
     test ! -e "$files/.gitconfig"
     gitConfig="$files/.config/git/config"
     test "$(${pkgs.git}/bin/git config --file "$gitConfig" include.path)" = '~/.config/git/identities.gitconfig'
+    test "$(${pkgs.git}/bin/git config --file "$gitConfig" merge.mergiraf.name)" = mergiraf
+    grep -q 'merge=mergiraf' "$files/.config/git/attributes"
     ${pkgs.git}/bin/git --no-pager config --file "$gitConfig" --list --name-only > keys
     if grep -Eq '^(core\.(sshcommand|editor)|commit\.gpgsign|gpg\.ssh\.program|diff\.(tool|guitool))$' keys; then
       exit 1
     fi
-    ${pkgs.remarshal}/bin/toml2json "$files/.codex/config.toml" > codex.json
+    test ! -L "$files/.codex/config.toml"
+    ${pkgs.remarshal}/bin/toml2json ${generation}/codex-headless.toml > codex.json
     ${pkgs.jq}/bin/jq -e '.plugins["1password@1password"].enabled == false' codex.json
     if grep -Eq 'IdentityAgent|/mnt/c/|op-ssh-sign' ${generation}/activate; then exit 1; fi
+    if grep -Fq /mnt/c/ "$gitConfig"; then exit 1; fi
     touch "$out"
   ''
 ) headlessHomes

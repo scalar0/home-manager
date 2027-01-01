@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 export HOME="$work/home" HM_PORTABLE_ROOT="$work/tools" XDG_CACHE_HOME="$work/cache"
-unset HM_CLOUD_ROOT RIPGREP_CONFIG_PATH NIX_CONFIG NIX_PATH NIX_REMOTE NIX_STORE_DIR NIX_USER_CONF_FILES
+unset RIPGREP_CONFIG_PATH NIX_CONFIG NIX_PATH NIX_REMOTE NIX_STORE_DIR NIX_USER_CONF_FILES
 mkdir -p "$HOME/.local/bin" "$work/project" "$work/bin" "$work/tmp"
 export TMPDIR="$work/tmp"
 echo keep >"$HOME/.tmux.conf"
@@ -33,16 +33,12 @@ installFromCurl() {
 
 installFromCurl
 bundle=$(readlink "$HM_PORTABLE_ROOT/current")
-# A fresh process can recover a custom setup directory from existing links.
-(
-  unset HM_PORTABLE_ROOT
-  installFromCurl
-)
+installFromCurl
 [[ $bundle == "$(readlink "$HM_PORTABLE_ROOT/current")" ]]
 [[ ! -e $HOME/forbidden && ! -e $HOME/.config/home-manager && ! -e .git ]]
 [[ $(cat "$HOME/.tmux.conf") == keep && -L $HOME/.ripgreprc ]]
-[[ $("$HM_PORTABLE_ROOT/run" fd --type f '^flake[.]nix$') == flake.nix ]]
-[[ $("$HM_PORTABLE_ROOT/run" nix config show store) == "$HM_PORTABLE_ROOT/store" ]]
+[[ $(fd --type f '^flake[.]nix$') == flake.nix ]]
+[[ $(nix config show store) == "$HM_PORTABLE_ROOT/store" ]]
 (
   unset HM_PORTABLE_ROOT
   bash "$tests/portable.sh"

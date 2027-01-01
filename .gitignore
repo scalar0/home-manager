@@ -7,7 +7,3 @@ result-*
 
 # Ignore NixOS interactive test driver history
 **/.nixos-test-history
-
-.gitcommit
-# The commit template copy in nix/files/git is a tracked file.
-!nix/files/git/.gitcommit

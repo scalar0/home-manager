@@ -5,15 +5,21 @@ trap 'echo "${BASH_SOURCE[0]}:$LINENO failed" >&2' ERR
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
-for tool in mergiraf rg fd ast-grep hyperfine xan jq rtk uv bazel aspect dot tmux htop zstd nix; do
+# Exercise Bazelisk without fetching a Bazel release. The host echo can be a multi-call
+# program that rejects the name bazel.
+printf '#!/bin/bash\necho "$@"\n' >bazel-release
+chmod +x bazel-release
+# The flake check compares the bundle with the tool list, so read the names from the bundle.
+bundle=$(dirname "$(readlink "$HOME/.local/bin/nix")")
+for path in "$bundle"/*; do
+  tool=${path##*/}
   [[ $(command -v "$tool") == "$HOME/.local/bin/$tool" ]] || {
     echo "Expected the installed $tool on PATH" >&2
     exit 1
   }
   case $tool in
   dot | tmux) "$tool" -V ;;
-  # Exercise Bazelisk without fetching a Bazel release.
-  bazel) USE_BAZEL_VERSION=/usr/bin/echo bazel version | grep -Fx version ;;
+  bazel) USE_BAZEL_VERSION=$PWD/bazel-release bazel version | grep -Fx version ;;
   *) "$tool" --version ;;
   esac
 done

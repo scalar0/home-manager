@@ -7,7 +7,8 @@ let
     runCommand
     ;
   inherit (pkgs.stdenv) hostPlatform;
-  aspectTarget = "${hostPlatform.parsed.cpu.name}-${
+  # Name of this system in the Aspect and Codex releases.
+  releaseTarget = "${hostPlatform.parsed.cpu.name}-${
     if hostPlatform.isDarwin then "apple-darwin" else "unknown-linux-musl"
   }";
   aspectHashes = {
@@ -18,6 +19,7 @@ let
   aspectLauncherVersion = "2026.47.12";
 in
 {
+  inherit releaseTarget;
   onePasswordMcp = pkgs.writeShellScriptBin "1password-mcp" ''
     exec 1password-mcp.exe "$@"
   '';
@@ -29,8 +31,8 @@ in
     runCommand "aspect-launcher-${aspectLauncherVersion}"
       {
         src = fetchurl {
-          url = "https://github.com/aspect-build/aspect-cli/releases/download/v${aspectLauncherVersion}/aspect-launcher-${aspectTarget}";
-          sha256 = aspectHashes.${aspectTarget};
+          url = "https://github.com/aspect-build/aspect-cli/releases/download/v${aspectLauncherVersion}/aspect-launcher-${releaseTarget}";
+          sha256 = aspectHashes.${releaseTarget};
         };
       }
       ''
