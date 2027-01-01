@@ -82,6 +82,30 @@ self=$(readlink -f -- "$0")
 root=${self%/store/nix/store/*}
 # Keep the runtime cache alongside the selected store.
 export XDG_CACHE_HOME="$root/runtime-cache"
-exec "$root/nix" --extra-experimental-features 'nix-command flakes' --store "$root/store" "$@"
+# Fixed-output builds read only this variable, and managed hosts can replace certificates.
+export NIX_SSL_CERT_FILE=${NIX_SSL_CERT_FILE:-${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}}
+# The environment also configures a Nix that a dev shell provides.
+export NIX_CONFIG="extra-experimental-features = nix-command flakes
+sandbox = false
+${NIX_CONFIG-}"
+
+# Mount the store at /nix. With a relocated store, Nix always builds in its own
+# sandbox and calls setdomainname, which Codex Cloud refuses.
+mounts=()
+for entry in /* /.[!.]*; do
+  if [[ $entry == /nix ]]; then
+    continue
+  elif [[ -L $entry ]]; then
+    mounts+=(--symlink "$(readlink "$entry")" "$entry")
+  elif [[ -e $entry ]]; then
+    mounts+=(--dev-bind "$entry" "$entry")
+  fi
+done
+mounts+=(--bind "$root/store/nix" /nix)
+if bwrap "${mounts[@]}" /bin/true 2>/dev/null; then
+  exec bwrap "${mounts[@]}" "$root/nix" --store local "$@"
+fi
+echo 'nix: cannot mount /nix here, so dev shells and builds fail. Run this command outside the agent sandbox.' >&2
+exec "$root/nix" --store "$root/store" "$@"
 WRAPPER
 chmod +x "$out/bin/nix"

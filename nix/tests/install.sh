@@ -154,7 +154,7 @@ PATH="$work/portable-stubs:$PATH" reject --portable
 [[ -f $HOME/downloaded && ! -e $HM_PORTABLE_ROOT/nix && ! -e $HM_PORTABLE_ROOT/current ]]
 unset HM_PORTABLE_ROOT
 
-# Pipe the script from an unrelated flake with no Git, Nix or xz on PATH.
+# Pipe the script from an unrelated flake with no Git or Nix on PATH.
 # Keep the real installer and package manager out of this test.
 if [[ ! -x /nix/var/nix/profiles/default/bin/nix ]]; then
   for tool in bash sh rm mktemp dirname mkdir touch diff; do
@@ -163,16 +163,11 @@ if [[ ! -x /nix/var/nix/profiles/default/bin/nix ]]; then
   printf '#!%s\n' "$(command -v bash)" >./curl
   cat >>./curl <<'STUB'
 set -eu
-[[ $* == "--proto =https --tlsv1.2 -fsSL --output $6 https://nixos.org/nix/install" ]]
+[[ $* == "--proto =https --tlsv1.2 -fsSL --output $6 https://channels.nixos.org/nix-latest/nix-installer" ]]
 echo 'echo "install $*" >>"$LOG"' >"$6"
 echo '"$MOVE" "$HOME/pending" "$HOME/.nix-profile/bin/nix"' >>"$6"
 STUB
-  printf '#!%s\n' "$(command -v bash)" >./sudo
-  cat >>./sudo <<'STUB'
-echo "$*" >>"$LOG"
-STUB
-  chmod +x curl sudo
-  ln -s sudo apt-get
+  chmod +x curl
   export HOME="$work/fresh" HM_BRANCH=refactor/platform-deployment
   export EXPECTED_CHECKOUT="$HOME/.config/home-manager"
   mkdir -p "$HOME/.nix-profile/bin" "$HOME/git/bin"
@@ -184,9 +179,7 @@ STUB
   MOVE=$(command -v mv)
   : >"$LOG"
   cat "$script" | PATH=$work bash -s -- --headless --dry-run
-  diff -u <(echo "apt-get update
-apt-get install -y --no-install-recommends xz-utils
-install --daemon --yes
+  diff -u <(echo "install install --no-confirm
 git-from-nix
 clone
 $switch$SYSTEM-headless --dry-run") "$LOG"

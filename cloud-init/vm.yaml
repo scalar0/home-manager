@@ -1,0 +1,10 @@
+#cloud-config
+# Headless profile on a new Ubuntu cloud VM. Pass this file as the user data.
+# The installer needs the passwordless sudo that Ubuntu cloud images give their first user.
+packages:
+    - curl
+runcmd:
+    - |
+        set -eu
+        user=$(id -nu 1000)
+        runuser -l "$user" -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash -s -- --headless'

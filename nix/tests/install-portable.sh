@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Opt-in network test for a published commit. Run from a host with user namespaces.
+# Network test for a published commit, which the portable workflow runs. Run from a host with user namespaces.
 set -Eeuo pipefail
 trap 'echo "${BASH_SOURCE[0]}:$LINENO failed" >&2' ERR
 
@@ -33,17 +33,38 @@ installFromCurl() {
 
 installFromCurl
 bundle=$(readlink "$HM_PORTABLE_ROOT/current")
+# The store holds only the bundle and its check, without the build dependencies.
+diff <(nix path-info --all | sort) <(nix path-info --recursive /nix/portable /nix/portable-1 | sort)
 installFromCurl
 [[ $bundle == "$(readlink "$HM_PORTABLE_ROOT/current")" ]]
 [[ ! -e $HOME/forbidden && ! -e $HOME/.config/home-manager && ! -e .git ]]
 [[ $(cat "$HOME/.tmux.conf") == keep && -L $HOME/.ripgreprc ]]
 [[ $(fd --type f '^flake[.]nix$') == flake.nix ]]
-[[ $(nix config show store) == "$HM_PORTABLE_ROOT/store" ]]
+[[ -e $HM_PORTABLE_ROOT/store$(nix eval --raw --expr 'builtins.toFile "default-root" ""') ]]
 (
   unset HM_PORTABLE_ROOT
   bash "$tests/portable.sh"
-  [[ $(nix config show store) == "$work/tools/store" && ! -e $HOME/forbidden ]]
+  [[ -e $work/tools/store$(nix eval --raw --expr 'builtins.toFile "unset-root" ""') && ! -e $HOME/forbidden ]]
 )
+
+# Enter a dev shell under the Codex Cloud restriction: a seccomp filter that refuses setdomainname.
+mkdir "$work/shell"
+cat >"$work/shell/flake.nix" <<FLAKE
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/$(jq -er .nodes.nixpkgs.locked.rev "$tests/../../flake.lock")";
+  outputs = { nixpkgs, ... }: let pkgs = nixpkgs.legacyPackages.x86_64-linux; in {
+    devShells.x86_64-linux.default = pkgs.mkShellNoCC { packages = [ pkgs.hello ]; };
+  };
+}
+FLAKE
+# Load the syscall number, compare it with 171, then return EPERM or allow.
+python3 -I -c 'import struct, sys
+for op in (0x20, 0, 0, 0), (0x15, 0, 1, 171), (6, 0, 0, 0x50001), (6, 0, 0, 0x7FFF0000):
+    sys.stdout.buffer.write(struct.pack("<HBBI", *op))' >"$work/seccomp"
+[[ $(bwrap --dev-bind / / --seccomp 9 nix develop "path:$work/shell" -c hello 9<"$work/seccomp") == 'Hello, world!' ]]
+# Reinstallation keeps the dev shell.
+installFromCurl
+[[ $(nix develop --offline "path:$work/shell" -c hello) == 'Hello, world!' ]]
 
 # Reject an unrelated command before creating any new links.
 mv "$HOME/.local/bin/nix" "$work/saved"

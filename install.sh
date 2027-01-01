@@ -24,15 +24,16 @@ fail() {
   exit 2
 }
 
-# Build only the portable package. Never source the caller's flake or activate a home.
+# Never source the caller's flake or activate a home.
 installPortable() (
   local root=${HM_PORTABLE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/home-manager/portable}
   local flake=github:scalar0/home-manager/${HM_BRANCH:-master}
   local archiveHash=b409c55904c909ac3aeda3fb1253319f86a89ddd1ba31a5dec33d4a06414c72a
   local nixHash=6aaf87aa8f1e0af28d69a857f33683f9000cb844b510feaf501b41ebd3d56e03
+  local roots=$root/store/nix/var/nix/gcroots/installer
   local tool tmp var package link resolver
   local bin=$HOME/.local/bin
-  local -a network=()
+  local -a network=() nix
 
   [[ $system == x86_64-linux ]] || fail "--portable requires x86_64 Linux."
   [[ $root == /* && $root != *:* && $root != *';'* ]] ||
@@ -50,7 +51,6 @@ installPortable() (
   tmp=$(mktemp -d "$root/.install.XXXXXXXX")
   trap 'rm -rf -- "$tmp"' EXIT
 
-  # Extract only the static Nix CLI. Check cached binaries on every install.
   if ! echo "$nixHash  $root/nix" | sha256sum --check --status 2>/dev/null; then
     curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
       -o "$tmp/portable" https://github.com/DavHau/nix-portable/releases/download/v012/nix-portable-x86_64
@@ -71,15 +71,28 @@ installPortable() (
     resolver=$(readlink -f /etc/resolv.conf)
     if [[ $resolver == /run/* || $resolver == /mnt/wsl/* ]]; then network+=(--ro-bind "$resolver" "$resolver"); fi
   fi
-  bwrap --die-with-parent --unshare-pid --clearenv "${network[@]}" \
-    --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/bin /bin \
-    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --dev /dev --proc /proc \
-    --tmpfs /tmp --dir /tmp/home --chdir /tmp --setenv HOME /tmp/home \
-    --setenv PATH /usr/bin --setenv NIX_SSL_CERT_FILE /etc/ssl/certs/ca-certificates.crt \
-    --bind "$root/cache" /cache --setenv XDG_CACHE_HOME /cache \
-    --bind "$root/store/nix" /nix --ro-bind "$root/nix" /tools/nix \
-    /tools/nix --extra-experimental-features 'nix-command flakes' --store local \
-    --option sandbox false --max-jobs 2 --cores 2 build --refresh --no-update-lock-file \
+  nix=(bwrap --die-with-parent --unshare-pid --clearenv "${network[@]}"
+    --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/bin /bin
+    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --dev /dev --proc /proc
+    --tmpfs /tmp --dir /tmp/home --chdir /tmp --setenv HOME /tmp/home
+    --setenv PATH /usr/bin --setenv NIX_SSL_CERT_FILE /etc/ssl/certs/ca-certificates.crt
+    --bind "$root/cache" /cache --setenv XDG_CACHE_HOME /cache
+    --bind "$root/store/nix" /nix --ro-bind "$root/nix" /tools/nix
+    /tools/nix --extra-experimental-features 'nix-command flakes' --store local
+    --option sandbox false --max-jobs 2 --cores 2)
+
+  # The cleanup below must keep project dev shells, which have no garbage collector roots.
+  # Root every path from before this run, except those of the bundle that it replaces.
+  rm -rf -- "$roots"
+  mkdir -p "$roots"
+  if [[ -L $root/current ]]; then
+    package=$(readlink "$root/current")
+    "${nix[@]}" path-info --all | sort >"$tmp/before"
+    "${nix[@]}" path-info --recursive "${package#"$root/store"}" | sort >"$tmp/replaced"
+    comm -23 "$tmp/before" "$tmp/replaced" | xargs -r ln -s -t "$roots"
+  fi
+
+  "${nix[@]}" build --refresh --no-update-lock-file \
     --out-link /nix/portable "$flake#portable" "$flake#checks.x86_64-linux.portable"
 
   package="$root/store$(readlink "$root/store/nix/portable")"
@@ -107,33 +120,21 @@ installPortable() (
     link="$HOME/.$tool"
     if [[ ! -e $link && ! -L $link ]]; then ln -sT "$root/current/$tool" "$link"; fi
   done
+  "${nix[@]}" --option keep-derivations false store gc
+  rm -rf -- "$roots"
   printf 'Installed portable tools in %s.\n' "$bin"
   if [[ :$PATH: != *":$bin:"* ]]; then
     printf 'Add %s to PATH.\n' "$bin"
   fi
 )
 
-# The official Nix installer unpacks an xz archive on Linux.
-ensureXz() {
-  command -v xz >/dev/null && return 0
-  if command -v apt-get >/dev/null; then
-    sudo apt-get update
-    sudo apt-get install -y --no-install-recommends xz-utils
-  elif command -v dnf >/dev/null; then
-    sudo dnf install -y xz
-  else
-    fail "The Nix installer requires xz. Install xz and rerun this command."
-  fi
-}
-
 installNix() (
   command -v curl >/dev/null || fail "Install curl first."
-  if [[ $system == *-linux ]]; then ensureXz; fi
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
-  printf 'Installing Nix in daemon mode. The installer may ask for sudo.\n'
-  curl --proto '=https' --tlsv1.2 -fsSL --output "$installer" https://nixos.org/nix/install
-  sh "$installer" --daemon --yes
+  printf 'Installing Nix. The installer may ask for sudo.\n'
+  curl --proto '=https' --tlsv1.2 -fsSL --output "$installer" https://channels.nixos.org/nix-latest/nix-installer
+  sh "$installer" install --no-confirm
 )
 
 # Use the locked Git when the host lacks Git or has Apple's developer tools stub.

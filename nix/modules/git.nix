@@ -23,16 +23,14 @@ let
       "/opt/1Password/op-ssh-sign";
 in
 {
+  programs.mergiraf = {
+    enable = true;
+    enableGitIntegration = true;
+  };
   programs.git = {
     enable = true;
     includes = [ { path = "${identities}/identities.gitconfig"; } ];
-    settings = {
-      merge.mergiraf = {
-        name = "mergiraf";
-        driver = "${lib.getExe pkgs.mergiraf} merge --git %O %A %B -s %S -x %X -y %Y -p %P -l %L";
-      };
-    }
-    // lib.optionalAttrs (!headless) {
+    settings = lib.optionalAttrs (!headless) {
       commit.gpgsign = true;
       core.editor = "code --wait";
       diff.tool = "vscode";
@@ -54,9 +52,5 @@ in
   xdg.configFile = {
     "git/config".text = lib.mkBefore (builtins.readFile ../files/git/config);
     "git/.gitcommit".source = ../files/git/.gitcommit;
-    # Restrict the driver to formats Mergiraf understands.
-    "git/attributes".source = pkgs.runCommand "mergiraf-gitattributes" { } ''
-      ${lib.getExe pkgs.mergiraf} languages --gitattributes > "$out"
-    '';
   };
 }

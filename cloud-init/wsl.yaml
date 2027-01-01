@@ -1,0 +1,18 @@
+#cloud-config
+# Desktop profile on a new Ubuntu WSL2 instance.
+# Replace "user" with your Windows account name, because the Git settings use the same name.
+users:
+    - name: user
+      uid: 1000
+      groups: [adm, sudo]
+      shell: /bin/bash
+      # Windows can already open a root shell in WSL, so a password would protect nothing here.
+      sudo: ALL=(ALL) NOPASSWD:ALL
+packages:
+    - curl
+runcmd:
+    - |
+        set -eu
+        user=$(id -nu 1000)
+        printf '[boot]\nsystemd=true\n[user]\ndefault=%s\n' "$user" >/etc/wsl.conf
+        runuser -l "$user" -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install.sh | bash'

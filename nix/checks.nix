@@ -62,7 +62,6 @@
   profiles = pkgs.runCommand "profiles" { } (
     ''
       native=${nativeHome}/home-files
-      # Check the effective settings with Git, including quoting of the macOS socket.
       readGit() { ${pkgs.git}/bin/git config --file "$native/.config/git/config" "$1"; }
       test "$(readGit gpg.format)" = ssh
       test "$(readGit commit.gpgsign)" = true
@@ -80,7 +79,6 @@
       grep -q 'merge=mergiraf' "$native/.config/git/attributes"
       cmp ${./files/git/.gitcommit} "$native/.config/git/.gitcommit"
       test ! -e "$native/.gitconfig"
-      test ! -e "$native/.ssh/sshd_config"
       if grep -Eq '/mnt/c/|wsl-rootfs' ${nativeHome}/activate; then exit 1; fi
     ''
     + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
@@ -92,7 +90,6 @@
       test "$(readWslGit commit.gpgsign)" = true
       test "$(readWslGit merge.mergiraf.name)" = mergiraf
       grep -q 'merge=mergiraf' "$wsl/.config/git/attributes"
-      cmp ${./files/sshd_config} "$wsl/.ssh/sshd_config"
       # Only this rule creates the directory that TMPDIR names.
       grep -Fxq 'd ${homeDirectory}/.local/state/wsl-rootfs/tmp 0700 - - 7d' "$wsl/.config/user-tmpfiles.d/home-manager.conf"
       cmp ${./files/git/.gitcommit} "$wsl/.config/git/.gitcommit"
@@ -147,6 +144,14 @@
         bash ${./tests/split-patched-findings.sh} ${../.github/scripts/split-patched-findings.jq}
         touch "$out"
       '';
+}
+// pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+  cloud-init = pkgs.runCommand "cloud-init" { nativeBuildInputs = [ pkgs.cloud-init ]; } ''
+    for file in ${../cloud-init}/*.yaml; do
+      cloud-init schema --config-file "$file"
+    done
+    touch "$out"
+  '';
 }
 // pkgs.lib.mapAttrs (
   name: generation:

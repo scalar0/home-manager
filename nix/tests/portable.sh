@@ -44,6 +44,6 @@ cd 'local flake'
 export XDG_CACHE_HOME=/dev/null
 [[ $(nix eval --offline --raw path:.#message) == 'portable nix' ]]
 sourcePath=$(nix flake metadata --offline --json path:. | jq -er .path)
-store=$(nix config show store)
-[[ $store == /* && -f $store$sourcePath/flake.nix ]]
-cmp flake.nix "$store$sourcePath/flake.nix"
+# The path is relative to /nix, which only Nix mounts. Read it from the private store.
+store=$(readlink -f "$HOME/.local/bin/nix")
+cmp flake.nix "${store%/nix/store/*}$sourcePath/flake.nix"

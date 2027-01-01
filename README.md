@@ -7,7 +7,7 @@ title: Home Manager for Linux, macOS and WSL2
 [install.sh](install.sh) installs Nix if needed and applies the locked Home Manager configuration for your account.
 The profiles share Bash, command-line tools, Git settings, Claude Code and Codex.
 Each project supplies its development tools through its flake.
-For Codex Cloud, Claude Cloud and other managed VMs, see [Portable tools](#portable-tools).
+For hosts without root access, such as Codex Cloud, see [Portable tools](#portable-tools).
 
 ## Install once
 
@@ -28,16 +28,13 @@ curl -fsSL https://raw.githubusercontent.com/scalar0/home-manager/master/install
 ### Setup steps
 
 If you already have the checkout at `~/.config/home-manager`, run `./install.sh` or `./install.sh --headless` from its root.
-The `--headless` flag changes only the Home Manager profile and leaves network tags unchanged.
-Start with curl and the standard system tools, including Bash and tar.
-You do not need Git, Nix or a checkout.
+You need Bash and curl.
 Use systemd on Linux.
 On WSL2, enable systemd in `/etc/wsl.conf` and restart the instance first.
 
-1. If Nix is missing, the script runs the [official installer](https://nixos.org/nix/install) with `--daemon --yes`.
+1. If Nix is missing, the script runs the [official installer](https://github.com/NixOS/nix-installer).
    This requires sudo.
-   On Linux, the script installs missing xz tools through APT or DNF.
-   Other Linux distributions must supply xz.
+   To remove Nix later, run `/nix/nix-installer uninstall`.
 2. If Git is missing, Nix supplies Git from the locked Nixpkgs.
    This also avoids the Apple developer tools prompt on macOS.
 3. The script clones this repository over HTTPS into `~/.config/home-manager` if it is missing.
@@ -56,6 +53,24 @@ Open a new Bash session after the switch.
 Run `gh auth login`, then sign in to `codex` and `claude`.
 Set up your private [Git identity](#git-config) before committing.
 
+### New cloud VMs and WSL2 instances
+
+[cloud-init](https://cloud-init.io) runs the installer at the first boot of Ubuntu.
+Both files download the published installer from `master`.
+
+For a cloud VM, pass [vm.yaml](cloud-init/vm.yaml) as the user data.
+It applies the headless profile for the account with user ID 1000.
+
+For WSL2, do these steps in PowerShell:
+
+1. Copy [wsl.yaml](cloud-init/wsl.yaml) to `%USERPROFILE%\.cloud-init\Ubuntu-26.04.user-data`.
+2. In the copy, replace the name `user` with your Windows account name.
+3. Run `wsl --install Ubuntu-26.04`.
+
+This applies the desktop profile.
+For the headless profile, end the installer line with `| bash -s -- --headless`.
+To read the log, run `sudo cat /var/log/cloud-init-output.log`.
+
 ### Headless hosts
 
 The `--headless` flag keeps the 1Password CLI (`op`) for terminal sign-in and service accounts.
@@ -64,15 +79,13 @@ Git signing is opt-in.
 The profile omits the desktop signer, the 1Password SSH socket, the Windows MCP launcher and VS Code Git settings.
 It disables the desktop-only 1Password plugin in Codex.
 
-Headless WSL2 keeps its temporary directory, cleanup timer and SSH server settings.
+Headless WSL2 keeps its temporary directory and cleanup timer.
 It uses local Git files and Linux SSH.
 It does not need a Windows home directory, Windows OpenSSH or 1Password for Windows.
 
 ## Select a profile
 
 The installer detects the OS, CPU and WSL2, and it selects the matching profile.
-To use another profile after the install, see [Manage the environment](#manage-the-environment).
-WSL2 uses the Linux Nix system with extra modules.
 
 | Host          | Home Manager profile |
 | ------------- | -------------------- |
@@ -82,16 +95,13 @@ WSL2 uses the Linux Nix system with extra modules.
 | WSL2 x86_64   | `x86_64-linux-wsl2`  |
 | WSL2 ARM64    | `aarch64-linux-wsl2` |
 
-The desktop profiles use the names above.
 Each profile also has a `-headless` variant, such as `x86_64-linux-wsl2-headless`.
-The installer adds this suffix when you pass `--headless`.
 Intel Macs and WSL1 are unsupported.
 
 ## Manage the environment
 
 Run these commands from the checkout at `~/.config/home-manager`.
 The Nix apps stop in any other directory, because the agent settings link to that checkout.
-The Nix apps read the saved profile and work independently of the installer.
 Nix reads files tracked by Git, so run `git add` on new files before a switch.
 
 | Command                                    | Action                                                   |
@@ -117,13 +127,12 @@ The next switch and upgrade reuse that choice.
 `TMPDIR` is `~/.local/state/wsl-rootfs/tmp`, which is on disk.
 A daily timer deletes files there that nothing read or changed for 7 days.
 Keep work that you need in another directory.
-Native Linux and macOS keep their usual temporary directories.
 
 ## Git config
 
 Home Manager installs the [portable settings](nix/files/git/config), [profile settings](nix/modules/git.nix) and [commit template](nix/files/git/.gitcommit) in `~/.config/git` on every host.
 Git reads your existing `~/.gitconfig` last.
-Git uses Mergiraf for syntax-aware merges on every host.
+Git uses [Mergiraf](nix/modules/git.nix) for syntax-aware merges on every host.
 The desktop config enables SSH commit signing and uses `code --wait` as the editor.
 Set your identity and any signing key in `~/.config/git/identities.gitconfig` on native and headless hosts.
 Desktop WSL2 reads the private Windows identity file described below.
@@ -137,20 +146,13 @@ The `op` CLI alone cannot provide the agent or signer.
 Set `user.signingKey` to the **public** SSH key from 1Password in your private identity file.
 Keep the private key in 1Password.
 
-| Host  | Git SSH agent                                                      | Git signing program                                      |
-| ----- | ------------------------------------------------------------------ | -------------------------------------------------------- |
-| Linux | `~/.1password/agent.sock`                                          | `/opt/1Password/op-ssh-sign`                             |
-| macOS | `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock` | `/Applications/1Password.app/Contents/MacOS/op-ssh-sign` |
-| WSL2  | Windows OpenSSH and the Windows 1Password agent                    | `op-ssh-sign-wsl.exe` on PATH                            |
-
-On native hosts, Git uses OpenSSH's `IdentityAgent` option.
+The [Git module](nix/modules/git.nix) sets the agent and signing program for each host.
 Other SSH clients keep their existing settings.
 If your desktop app lives elsewhere, override `gpg.ssh.program` in your native `~/.gitconfig`.
 Check the effective settings with `git config --show-origin --get core.sshCommand` and `git config --show-origin --get gpg.ssh.program`.
 
 ### Windows and desktop WSL2
 
-WSL2 owns its Linux Git configuration.
 Desktop WSL2 includes `identities.gitconfig` from the Windows `~/.config/git` directory to reuse your Windows identity and signing key.
 The path uses your Linux account name.
 If your Windows account has another name, adjust `windowsGit` in the [Git module](nix/modules/git.nix).
@@ -185,26 +187,18 @@ A repository can use the [Perl commit-message validator](nix/files/git/commit-ms
 | Docker                                     | Host installation or Docker Desktop on WSL2                                   | Not applicable        |
 
 The [agent lock](nix/agents.lock.json) records stable releases and SHA-256 checksums for all three systems.
-Nix verifies each download and installs both CLIs in the Home Manager generation.
 Switching to an earlier generation restores its CLI versions.
-Credentials, plugins and writable settings remain in your home directory.
 
 To review new agent releases before switching, run `nix run .#update -- --agents` and inspect `git diff -- nix/agents.lock.json`.
-Commit the reviewed lock changes to share the same versions across machines.
-
-Use `fd` to find files, `rg` for text, `ast-grep` for syntax-aware searches and `hyperfine` to benchmark commands.
-The [ripgrep defaults](nix/files/ripgreprc) include hidden files, use smart case and skip `.git`, `node_modules` and `.venv`.
-Ripgrep chooses its own I/O strategy, can search in parallel and preserves indentation.
-Pass `--sort path` when you need stable output order.
 
 Enter a project's development shell with `nix develop`.
 For a one-off command, use `nix shell nixpkgs#<package>`.
 
 ## Portable tools
 
-Use the same setup command on Codex Cloud and Claude Cloud when the host meets the requirements below.
+Codex Cloud runs without root, so it cannot create `/nix`. This mode is for such hosts.
+On a VM where you have sudo, use `--headless`.
 The `--portable` flag installs Nix and the [shared CLI tools](nix/tools.nix) without cloning the repository or activating a Home Manager profile.
-Use it on its own or with `--dry-run`.
 
 ```bash
 set -eo pipefail
@@ -217,13 +211,13 @@ This pins both the script and the flake. Even when run from a checkout, `./insta
 Use `--dry-run` to print the plan without downloading anything.
 
 Installation requires x86_64 Linux, Bash, curl, unzip, sha256sum, Bubblewrap, permission to create user and mount namespaces, GitHub downloads and `cache.nixos.org`.
-The installer verifies the pinned Nix Portable download and builds the [shared tools](nix/tools.nix) in a private store.
+The installer verifies the pinned Nix Portable download and builds the shared tools in a private store.
 Bubblewrap gives the build an empty home and no access to the checkout.
 The nested Nix sandbox is disabled for this build process. Use a trusted revision.
 
 The installer uses `~/.local/share/home-manager/portable` or `$XDG_DATA_HOME/home-manager/portable` when set.
 If the runtime makes your home read-only after setup, export `HM_PORTABLE_ROOT` with an absolute path in persistent, writable storage before installation.
-For example, on a host with a private `/workspace`, use `export HM_PORTABLE_ROOT=/workspace/.setup/portable`.
+Codex Cloud does this in its command sandbox, where only `/workspace` and `/tmp` are writable. Use `export HM_PORTABLE_ROOT=/workspace/.setup/portable` there.
 Set the same value each time that you rerun the installer.
 The setup step needs write access to `~/.local/bin`.
 
@@ -236,7 +230,6 @@ fd --version
 rg --version
 jq --version
 nix --version
-nix config show store
 nix eval --offline --expr '6 * 7'
 ```
 
@@ -246,34 +239,32 @@ Keep the store with the environment snapshot. Bazelisk and Aspect can still need
 The `nix` wrapper runs the verified CLI with `nix-command` and `flakes` enabled.
 It uses the installation's `store` and `runtime-cache` directories, even if the agent's home is read-only.
 You can evaluate local flakes and inspect store paths in the standard agent sandbox.
-Builds and commands that mount the store at `/nix` can still require namespace permissions.
 
+### Use project dev shells
+
+The `nix` wrapper uses Bubblewrap to mount the private store at `/nix` for each command. Dev shells and builds need this mount.
+It turns off the Nix build sandbox, because Codex Cloud refuses a system call that the sandbox needs.
+
+The Codex command sandbox blocks the mount. `nix` then prints a message, and dev shells and builds fail.
+Codex must run these commands outside its sandbox. Add this to the `AGENTS.md` of each project:
+
+```markdown
+In Codex Cloud, run `nix develop -c <command>` outside the sandbox. Request escalated permissions for it.
+```
+
+Load each dev shell during the setup of the environment, so that the published environment contains it:
+
+```bash
+nix develop -c true
+```
+
+If you restrict internet access, allow `raw.githubusercontent.com`, `api.github.com` and `cache.nixos.org` in addition to the package manager preset.
+Your projects can need more domains.
+
+The installer deletes its build dependencies and the bundle that it replaces. It keeps every other store path, such as loaded dev shells.
 Rerun the install script to update the links. A conflicting command in `~/.local/bin` stops the install before it switches the active package.
 The installer links the shared `~/.ripgreprc` and `~/.tmux.conf` only if those paths are free. It keeps existing files and symlinks.
-This target skips Home Manager activation and leaves the shell startup files, Git, SSH, credentials and agent CLIs under runtime control.
-
-### Verify the installer
-
-From this checkout, run `bash nix/tests/install-portable.sh COMMIT_SHA` with a full commit SHA available on GitHub.
-This network test uses an empty home, cache and store. It checks installation, reinstallation and conflicts.
-After installing on the VM, run `bash nix/tests/portable.sh` from a fresh agent command with the normal sandbox and inherited `PATH`.
-This checks every installed command, including offline flake evaluation, a local Bazelisk dispatch and the Aspect launcher version. It expects the shared ripgrep settings.
-
-## SSH server on Ubuntu WSL2
-
-Ubuntu supplies the SSH server as a system service.
-Home Manager links `~/.ssh/sshd_config` to the [server settings](nix/files/sshd_config), which set port 2222 and permit only public keys.
-Run these steps once, after a switch.
-
-1. Run `sudo apt install openssh-server`.
-2. Run `sudo ln -s "$HOME/.ssh/sshd_config" /etc/ssh/sshd_config.d/10-home-manager.conf`.
-3. Run `sudo sshd -t` to check the configuration.
-4. Run `sudo systemctl daemon-reload`.
-5. Run `sudo systemctl enable ssh.socket`.
-6. Run `sudo systemctl restart ssh.socket`.
-
-Add your public keys to `~/.ssh/authorized_keys`, which Home Manager does not manage.
-After a change to the server settings, do the switch, then do steps 3, 4, and 6 again.
+This mode leaves the shell startup files, Git, SSH, credentials and agent CLIs under runtime control.
 
 ## Supply-chain checks
 
@@ -300,7 +291,6 @@ Local edits and CLI migrations appear in the Git diff.
 On headless hosts, Home Manager generates a read-only Codex config with the 1Password plugin disabled.
 Edit the checkout template and run `nix run .#switch` to update it.
 Claude settings keep their writable link.
-Switching back to a desktop profile restores the writable Codex link.
 
 If a regular file replaces a settings link, the next switch moves it to a `.pre-hm` backup with a timestamp.
 Copy the edits that you want to keep into the checkout file.
